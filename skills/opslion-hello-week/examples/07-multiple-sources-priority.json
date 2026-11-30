@@ -1,0 +1,21 @@
+{
+  "title": "Hello Week丨详情来源去重示例（请勿直接发布）",
+  "links_enabled": true,
+  "submission": {"enabled": false},
+  "review": [],
+  "upcoming": [{
+    "name": "活动信息",
+    "items": [{
+      "title": "示例活动",
+      "fields": [{"label": "时间", "value": "以真实来源为准"}],
+      "body": "本条仅展示同一事件多篇原文的选源策略",
+      "sources": [
+        {"account": "其他公众号", "title": "其他公众号发布的同一活动", "url": "https://example.org/other"},
+        {"account": "大信科", "title": "大信科发布的同一活动", "url": "https://example.org/eecs"}
+      ]
+    }]
+  }],
+  "notices": [],
+  "contact": {"enabled": false},
+  "organization": "北京大学信息科学技术学院学生会"
+}

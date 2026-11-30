@@ -47,3 +47,7 @@ AGENTS.md
 .vscode/
 .DS_Store
 Thumbs.db
+
+# Private contact profiles and generated weekly manuscripts
+creator-profile.json
+weekly-content.json

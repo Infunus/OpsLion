@@ -77,7 +77,7 @@
       "name": "联系区",
       "control": "contact.enabled",
       "position": "正文末",
-      "note": "联系方式须确认"
+      "note": "原生浅蓝联系区：重点语句与标签加粗，邮箱与标签换行，邮箱后为负责人空栏；官方出稿由 creator-profile.json 自动填入联系人"
     },
     {
       "id": "code_outro",
@@ -87,11 +87,11 @@
       "note": "原生高亮和换行"
     },
     {
-      "id": "credits",
-      "name": "文案排版校对",
-      "control": "credits",
-      "position": "文末",
-      "note": "空姓名留空"
+      "id": "organization",
+      "name": "学生会组织落款",
+      "control": "organization（可选）",
+      "position": "代码结尾之后、尾图之前",
+      "note": "仅保留「北京大学信息科学技术学院学生会」；不再输出文案、排版、校对署名"
     },
     {
       "id": "footer",

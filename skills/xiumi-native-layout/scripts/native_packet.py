@@ -65,7 +65,6 @@ def image_data_url(src):
     if not m: return None
     try: raw=base64.b64decode(re.sub(r'\s+','',m.group(2)),validate=True)
     except ValueError: raise PacketError('图片 Base64 内容无效')
-    require(len(raw)<=12*1024*1024,'单张内嵌图片超过 12MB')
     mime=m.group(1)
     ok={'png':raw.startswith(b'\x89PNG\r\n\x1a\n'),'jpeg':raw.startswith(b'\xff\xd8'),
         'gif':raw[:6] in (b'GIF89a',b'GIF87a'),'webp':raw[:4]==b'RIFF' and raw[8:12]==b'WEBP',
@@ -76,7 +75,6 @@ def image_data_url(src):
 def check_image(src):
     require(isinstance(src,str) and bool(src),'图片替换必须是非空字符串')
     if src.startswith('data:'):
-        require(len(src)<=17_000_000,'图片数据 URI 超过插件限制')
         require(image_data_url(src) is not None,'只支持 PNG/JPEG/GIF/WebP/AVIF base64 图片')
         return
     u=urlparse(src)
@@ -84,6 +82,38 @@ def check_image(src):
     host=(u.hostname or '').lower()
     require(host not in ('localhost','0.0.0.0','::1') and not host.endswith('.local') and not
             re.match(r'^(127\.|10\.|192\.168\.|169\.254\.|172\.(?:1[6-9]|2\d|3[01])\.)',host),'图片地址不能指向本地/内网')
+
+def normalize_publication_title(value):
+    """The newsroom separator is U+4E28 (丨), not ASCII pipe or fullwidth pipe.
+
+    Apply only to final published titles, not captions or captured reference templates.
+    """
+    value=value.strip()
+    m=re.fullmatch(r'([^丨｜|┃│∣¦︱]+?)\s*[丨｜|┃│∣¦︱]\s*(.+)',value)
+    require(bool(m) and bool(m.group(1).strip()) and bool(m.group(2).strip()),
+            '图文标题必须采用「栏目丨标题」格式，分隔符是「丨」；请根据本期文案补全')
+    return m.group(1).strip()+'丨'+m.group(2).strip()
+
+def validate_article_metadata(candidate, strict_title=False):
+    """Optional editor header; empty keys mean leave the corresponding field alone."""
+    if candidate is None:
+        return {}
+    require(isinstance(candidate,dict),'article 图文基本信息应为对象')
+    allowed={'title','summary','author','sourceUrl'}
+    require(set(candidate).issubset(allowed),'article 包含未知字段')
+    result={}
+    for key,value in candidate.items():
+        require(isinstance(value,str),f'article.{key} 应为字符串')
+        value=value.strip()
+        if not value and key!='sourceUrl':continue
+        require(not re.search(r'[\x00-\x08\x0b\x0c\x0e-\x1f]',value),f'article.{key} 含非法控制字符')
+        if key=='title' and strict_title:value=normalize_publication_title(value)
+        if key=='sourceUrl' and value:
+            url=urlparse(value)
+            require(url.scheme in ('http','https') and bool(url.hostname) and not url.username and not url.password,
+                    'article.sourceUrl 需要有效 HTTP(S) 原文链接')
+        result[key]=value
+    return result
 
 class TextOnly(HTMLParser):
     def __init__(self):
@@ -106,6 +136,7 @@ def walk_native(obj,path=()):
 
 def validate(obj,full_images=False):
     require(isinstance(obj,dict) and obj.get('schema')==V4 and obj.get('mode')=='native-layout','需要 xiumi-bridge/v4 且 mode=native-layout 的原生导入包')
+    validate_article_metadata(obj.get('article'))
     p=obj.get('nativeLayout');require(isinstance(p,dict) and p.get('schema')==PLAN,'nativeLayout 结构不正确')
     b=p.get('blueprint');require(isinstance(b,dict) and b.get('schema')==BLUEPRINT,'缺少原生 blueprint')
     require(isinstance(b.get('source'),dict) and re.fullmatch(r'\d+',str(b['source'].get('paperId',''))) is not None,'来源稿件 ID 无效')
@@ -114,7 +145,6 @@ def validate(obj,full_images=False):
     require(isinstance(b.get('pageStyle'),dict),'全文原生样式缺失')
     require(isinstance(slots,list) and len(slots)<=15000,'原生文字/图片槽位错误')
     require(isinstance(seq,list) and 0<len(seq)<=1000,'稿件顺序需要 1–1000 个模块')
-    require(len(json.dumps({'modules':mods,'pageStyle':b['pageStyle']},ensure_ascii=False))<=8_000_000,'原始组件模型超过插件 8MB 上限')
     slot_map={}
     for s in slots:
         require(isinstance(s,dict) and s.get('kind') in ('text','image'),'槽位类型无效')
@@ -143,12 +173,11 @@ def validate(obj,full_images=False):
             require(sid in slot_map and slot_map[sid]['module']==source,'编辑槽位与所在模块不匹配')
             require(isinstance(v,str),'最终编辑值必须是字符串')
             if slot_map[sid]['kind']=='image':
-                require(len(v)<=17_000_000,'单张替换图片超过插件字符限制')
                 if full_images:check_image(v)
                 else:require(v.startswith('data:image/') or v.startswith('http://') or v.startswith('https://'),'图片替换格式不正确')
                 counts['images']+=1
             else:
-                require(len(v)<=50000 and not re.search(r'[\x00-\x08\x0b\x0c\x0e-\x1f]',v),'文字包含超长或非法控制字符')
+                require(not re.search(r'[\x00-\x08\x0b\x0c\x0e-\x1f]',v),'文字包含非法控制字符')
                 counts['texts']+=1
     # Report size/complexity, no hashes: modified templates are normal.
     return {'ok':True,'schema':V4,'sourceModules':len(mods),'outputModules':len(seq),
@@ -522,14 +551,32 @@ def build(template,plan,materials=None):
         seq.append({'id':e.get('id'), 'source':new_source,'edits':edits})
     new['nativeLayout']['sequence']=seq
     new['title']=str(plan.get('title') or new.get('title') or '秀米成稿').strip()[:200]
-    if 'createdAt' in new: new.pop('createdAt',None)  # Metadata is not part of v4 native-layout import contract.
+    # Exact round-trip of a captured source must remain unchanged, including optional
+    # source metadata. A newly composed article is deliberately different.
+    same_metadata_request = plan.get('article') in (None,{}) and (not plan.get('title') or plan['title']==template.get('title'))
+    is_identity = same_metadata_request and new['nativeLayout']==template['nativeLayout']
+    if not is_identity:
+        candidate=plan.get('article') or {}
+        candidate=dict(candidate)
+        # A changed workplan title is a fallback only when it already has the
+        # newsroom's two-part structure; non-publication plan labels remain labels.
+        tentative=str(plan.get('title') or '').strip()
+        if not candidate.get('title') and tentative and tentative!=str(template.get('title') or '').strip():
+            if re.search(r'[丨｜|┃│∣¦︱]',tentative):candidate['title']=tentative
+        # Mandatory newsroom defaults for newly composed articles.
+        candidate['author']='大信科'
+        candidate.setdefault('sourceUrl','')
+        article=validate_article_metadata(candidate,strict_title=bool(candidate.get('title')))
+        new.pop('article',None)
+        if article:new['article']=article
+        if article.get('title'):new['title']=article['title']
+    if 'createdAt' in new: new.pop('createdAt',None)
     validate(new,full_images=True)
-    require(len(json.dumps([b['modules'][e['source']] for e in seq],ensure_ascii=False))<=8_000_000,
-            '最终展开的原生组件超过插件 8MB 上限')
     return new
 
 def draft_plan(packet):
     return {'schema':WORKPLAN,'title':packet.get('title','秀米成稿'),
+            'article':{}, # New article: author and link are generated by build(), never inherited
             'sequence':[{'id':e['id'],'source':e['source'],'edits':copy.deepcopy(e['edits'])} for e in packet['nativeLayout']['sequence']]}
 
 def ancestor_styles(module,path):
@@ -613,7 +660,7 @@ def cmd_prepare(args):
     save(out/'catalog.json',catalog(p))
     save(out/'layout.plan.json',draft_plan(p))  # Source order for round-trip or incremental edits only.
     save(out/'composition.plan.json',{'schema':WORKPLAN,'title':p.get('title','秀米成稿'),
-                                      'sequence':[]})  # New article: compose order from the manuscript.
+                                      'article':{},'sequence':[]})  # New article: compose order from the manuscript.
     save(out/'audit.source.json',audit(p))
     if args.materials:
         from materials import ingest

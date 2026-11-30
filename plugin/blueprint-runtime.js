@@ -1,21 +1,33 @@
 /**
  * Xiumi v5 native blueprint engine, executed in the selected editor's MAIN world.
- * Uses the live Xiumi v5 editor model; the popup can invoke Xiumi's own save handler after import.
+ * Uses the live Xiumi v5 editor model; the import task invokes Xiumi's save handler after import.
  * Capture: serialize real components, including nested groups, native styles, text, images and metadata.
  * Generate: insert copies into an EMPTY draft (including unsaved #/paper/for/new).
  * No arbitrary HTML->component reconstruction; unknown native structures remain intact.
  */
-export async function nativeBlueprintInPage(request = {}, action = "capture") {
+export async function nativeBlueprintInPage(request = {}, action = "capture", progressToken) {
   const LOCK = "__opslionNativeBlueprintBusy_v1";
   let ownsLock = false;
+  const progress = (stage, percent, completed, total, imageIndex) => {
+    if (ownsLock && progressToken) window.__opslionImportProgress_v1 = { token: progressToken, stage, percent, completed, total, imageIndex };
+  };
   try {
     // Avoid Chrome extension's object-argument serialization changing the native
     // model on its way to the page. The extension sends a JSON string instead.
     if (typeof request === "string") request = JSON.parse(request);
     const fail = (s) => { throw new Error(s); };
+    if (request?.__opslionStagedToken) {
+      const data = window.__opslionStagedNativeRequest_v1;
+      if (!data || data.token !== request.__opslionStagedToken || data.href !== location.href
+          || data.parts.length !== data.total || data.parts.some((part) => typeof part !== "string"))
+        fail("大文件传输不完整，请重新点击导入");
+      delete window.__opslionStagedNativeRequest_v1;
+      request = JSON.parse(data.parts.join(""));
+    }
     if (location.hostname !== "xiumi.us" || !location.hash.startsWith("#/paper/")) fail("请打开秀米 v5 图文编辑页");
     if (window[LOCK]) fail("另一次导入尚未完成");
     if (action === "apply") { window[LOCK] = true; ownsLock = true; }
+    progress('正在检查模板和目标稿件', 15);
     const $ = window.jQuery || window.$, angular = window.angular;
     const injector = angular?.element(document.body).injector() || angular?.element(document.documentElement).injector();
     if (!injector || typeof $ !== "function") fail("秀米编辑器尚未初始化");
@@ -36,6 +48,11 @@ export async function nativeBlueprintInPage(request = {}, action = "capture") {
       return /^[1-9]\d*$/.test(id) ? id : "";
     };
     const initialPaper = paperId();
+    const matchesImportJob = () => !request.importJob || (
+      window.__opslionImportTarget_v1?.id === request.importJob
+      && window.__opslionImportTarget_v1.href === location.href
+      && window.__opslionImportTarget_v1.comp === pageInst.comp);
+    if (!matchesImportJob()) fail('目标稿件已切换，请重新导入');
     const dialog = () => [...document.querySelectorAll('.modal,[role="dialog"]')].some((e) => e.getBoundingClientRect().width > 0 && getComputedStyle(e).visibility !== "hidden");
     if (dialog() || document.activeElement?.isContentEditable) fail("请先结束文字输入并关闭秀米对话框");
     const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
@@ -114,7 +131,16 @@ export async function nativeBlueprintInPage(request = {}, action = "capture") {
         capturedAt: new Date().toISOString(), source: { paperId: initialPaper, url: location.href },
         modules: before.modules, pageStyle: before.pageStyle, slots,
       };
-      return { ok: true, blueprint, message: `完整抓取 ${blueprint.modules.length} 个原生组件、${slots.filter((s) => s.kind === "text").length} 个文字片段、${slots.filter((s) => s.kind === "image").length} 张可更换图片。` };
+      const response = { ok: true, blueprint, message: `完整抓取 ${blueprint.modules.length} 个原生组件、${slots.filter((s) => s.kind === "text").length} 个文字片段、${slots.filter((s) => s.kind === "image").length} 张可更换图片` };
+      const payload = JSON.stringify(response);
+      // Large captures travel back to the extension in bounded segments rather
+      // than in one oversized Chrome executeScript result.
+      if (payload.length > 768 * 1024) {
+        const token = crypto.randomUUID();
+        window.__opslionNativeCapture_v1 = { token, href: location.href, payload };
+        return { ok: true, largeResponse: true, token, total: Math.ceil(payload.length / (768 * 1024)) };
+      }
+      return response;
     }
     if (action !== "apply") fail("未知的原生模板指令");
     const plan = request.plan;
@@ -125,8 +151,7 @@ export async function nativeBlueprintInPage(request = {}, action = "capture") {
         || !b.pageStyle || typeof b.pageStyle !== "object" || Array.isArray(b.pageStyle)
         || !Array.isArray(b.slots) || b.slots.length > 15000)
       fail("来源模板格式有误，或当前打开的是原模板。请在新建的空白草稿中生成");
-    const modelBytes = JSON.stringify({ modules: b.modules, pageStyle: b.pageStyle }).length;
-    if (modelBytes > 8_000_000) fail("导入包组件数据超过 8MB，请拆分模板");
+    // Import package size is not a safety signal; embedded images retain their original bytes.
     if (!Array.isArray(plan.sequence) || !plan.sequence.length || plan.sequence.length > 1000) fail("方案模块数必须在 1–1000 之间");
     const inspect = (v, d = 0, counter = { n: 0 }) => {
       if (++counter.n > 100000 || d > 60) fail("导入模型嵌套过深或数据过大");
@@ -153,18 +178,16 @@ export async function nativeBlueprintInPage(request = {}, action = "capture") {
     };
     const staged = [];
     const changed = { text: 0, image: 0 };
-    const uploads = new Set(); const uploadUpdates = [];
+    // 保留原始图片字节，统一上传图库后回填持久化地址。
     const safeSrc = (raw) => {
       if (typeof raw !== "string" || !raw.trim()) fail("新图片地址为空");
       if (/^data:image\/(png|jpeg|gif|webp|avif);base64,[a-z\d+/=\s]+$/i.test(raw)) {
-        if (raw.length > 17_000_000) fail("单张图片超过 12MB");
         return raw;
       }
       let u; try { u = new URL(raw, "https://xiumi.us"); } catch { fail("图片地址需要完整的 HTTP(S) 地址"); }
       if (!["https:", "http:"].includes(u.protocol) || u.username || u.password || /^(localhost|.*\.local|.*\.localhost|0\.0\.0\.0|\[|127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.)/i.test(u.hostname)) fail("不能加载非公开或内网图片");
       return u.href;
     };
-    const hosted = (s) => { try { const h = new URL(s).hostname; return /(^|\.)xiumi\.us$|(^|\.)xiumius\.cn$/.test(h); } catch { return false; } };
     const uuid = () => {
       const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
       const arr = crypto.getRandomValues(new Uint8Array(16));
@@ -179,6 +202,7 @@ export async function nativeBlueprintInPage(request = {}, action = "capture") {
       }
       walk(root);
     };
+    progress('正在准备原生模块', 16, 0, plan.sequence.length);
     for (const entry of plan.sequence) {
       if (!entry || !Number.isInteger(entry.source) || entry.source < 0 || entry.source >= b.modules.length
           || !entry.edits || typeof entry.edits !== "object") fail("布局模块引用无效");
@@ -187,7 +211,7 @@ export async function nativeBlueprintInPage(request = {}, action = "capture") {
       const textStages = new Map();
       for (const [id, value] of Object.entries(entry.edits)) {
         const slot = slots.get(id);
-        if (!slot || slot.module !== entry.source || !safeValue(value) || value.length > 50000) fail("文字或图片修改与模块不匹配");
+        if (!slot || slot.module !== entry.source || !safeValue(value)) fail("文字或图片修改与模块不匹配");
         const cell = sourcePath(item, slot.path.slice(1));
         if (slot.kind === "text") {
           if (typeof cell.text !== "string" || !Number.isInteger(slot.run) || slot.run < 0) fail("不是原生文本框");
@@ -197,7 +221,7 @@ export async function nativeBlueprintInPage(request = {}, action = "capture") {
         } else {
           if (typeof cell[slot.field] !== "string" || cell[slot.field] !== slot.original) fail("图片资源与原模板不符");
           const url = safeSrc(value); cell[slot.field] = url;
-          if (!hosted(url)) { uploads.add(url); uploadUpdates.push({ cell, field: slot.field, url }); }
+          // 暂存原始图片地址；已有 URL 不重复上传。
           changed.image++;
         }
       }
@@ -220,67 +244,70 @@ export async function nativeBlueprintInPage(request = {}, action = "capture") {
         cell.text = holder.innerHTML;
       }
       rekey(item); staged.push(item);
+      progress('正在准备原生模块', 16 + 14 * staged.length / plan.sequence.length, staged.length, plan.sequence.length);
+      if (progressToken && staged.length % 10 === 0) await new Promise(resolve => setTimeout(resolve, 0));
     }
-    if (JSON.stringify(staged).length > 8_000_000) fail("生成后的原生组件超过 8MB，请减少模块或拆分批次");
+    // Persist every embedded image in Xiumi storage before inserting native components.
+    // Existing URLs remain untouched. Keep required uploads before article mutation.
     if (typeof manager.facility?.beforeInsertingComps !== "function") fail("当前秀米没有组件初始化接口，不能安全生成原生组件");
-    const mapping = new Map();
-    if (uploads.size) {
-      // Upload embedded photos from the import file; users should not need to
-      // upload their pictures to the Xiumi gallery manually.
-      const transfer = injector.get("wxArticleTransfer");
-      const imageHandler = injector.get("ossImageHandler");
-      const embedded = [...uploads].filter((s) => s.startsWith("data:"));
-      const external = [...uploads].filter((s) => !s.startsWith("data:"));
-      const storageUrl = (value) => {
-        const raw = typeof value === "string" ? value : value?.url || value?.uri || value?.target_uri || value?.src;
-        if (typeof raw !== "string" || !raw) return "";
-        let converted = raw;
-        try { if (typeof imageHandler?.runtimeImageURI === "function") converted = imageHandler.runtimeImageURI(raw) || raw; } catch { converted = raw; }
-        try {
-          const url = new URL(converted, location.href);
-          // Xiumi's image importer may use independent storage/CDN domains.
-          // A returned HTTP(S) URL is enough; don't assume one fixed hostname.
-          if (!["https:", "http:"].includes(url.protocol) || url.username || url.password) return "";
-          return url.href;
-        } catch { return ""; }
-      };
-      const normalizeWebp = async (src) => {
-        if (!/^data:image\/(webp|avif);base64,/i.test(src)) return src;
-        // Xiumi's legacy base64 importer can reject WebP. Convert only those
-        // formats to PNG locally, preserving the original import file.
-        let bitmap;
-        try {
-          const blob = await (await fetch(src)).blob();
-          bitmap = await createImageBitmap(blob);
-          const canvas = document.createElement("canvas");
-          canvas.width = bitmap.width; canvas.height = bitmap.height;
-          const ctx = canvas.getContext("2d");
-          if (!ctx) throw new Error("无法创建图像画布");
-          ctx.drawImage(bitmap, 0, 0);
-          return canvas.toDataURL("image/png");
-        } catch (e) {
-          throw new Error(`图片格式转换失败：${e.message || e}`);
-        } finally { bitmap?.close?.(); }
-      };
-      for (const [items, method] of [[embedded, "fetchBase64ImgsToStorage"], [external, "fetchAnyImgsToStorage"]]) {
-        if (!items.length) continue;
-        if (typeof transfer?.[method] !== "function") fail("当前秀米版本不支持自动上传图片");
-        const prepared = await Promise.all(items.map(normalizeWebp));
-        const result = await transfer[method](prepared);
-        for (let i = 0; i < items.length; i++) {
-          const value = result?.[prepared[i]] ?? result?.[items[i]];
-          const url = storageUrl(value);
-          if (!url) fail(`第 ${i + 1}/${items.length} 张图片未获得秀米上传地址，正文尚未修改；已成功上传的图片可能留在素材库`);
-          mapping.set(items[i], url);
+    const embeddedCells = new Map();
+    const walkEmbedded = (obj) => {
+      if (!obj || typeof obj !== "object") return;
+      if (!Array.isArray(obj) && obj.type === "image") {
+        for (const field of ["src", "url", "uri", "imageUrl", "imageURL"]) {
+          const src = obj[field];
+          if (typeof src !== "string" || !/^data:/i.test(src)) continue;
+          safeSrc(src);
+          if (!embeddedCells.has(src)) embeddedCells.set(src, []);
+          embeddedCells.get(src).push({ obj, field });
         }
       }
-      uploadUpdates.forEach((x) => { x.cell[x.field] = mapping.get(x.url); });
+      for (const [key, val] of Object.entries(obj)) if (key !== "$$hashKey" && val && typeof val === "object") walkEmbedded(val);
+    };
+    staged.forEach(walkEmbedded);
+    const stillTarget = () => matchesImportJob() && paperId() === initialPaper && !dialog()
+      && pages.getActivePage()?.find(".tn-page-inst").compInst()?.comp === pageInst.comp && isBlankDraft();
+    // Upload each distinct source once, then replace every occurrence.
+    const uploadQueue = [...embeddedCells].map(([src, cells]) => ({ src, cells }));
+    if (uploadQueue.length) {
+      const transfer = injector.get("wxArticleTransfer");
+      const imageHandler = injector.get("ossImageHandler");
+      if (typeof transfer?.fetchBase64ImgsToStorage !== "function") fail("图片上传接口不可用，请刷新秀米后重试");
+      let index = 0;
+      for (const { src, cells } of uploadQueue) {
+        if (!stillTarget()) fail("目标草稿发生变化，请打开空白稿件后重试");
+        index++;
+        progress('正在上传图片', 32 + 43 * (index - 1) / uploadQueue.length, index - 1, uploadQueue.length, index);
+        let timer;
+        try {
+          const result = await Promise.race([
+            Promise.resolve().then(() => transfer.fetchBase64ImgsToStorage([src])),
+            new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("秀米图片接口响应超时")), 120000); })
+          ]);
+          const value = result?.[src];
+          const raw = typeof value === "string" ? value : value?.url || value?.uri || value?.target_uri || value?.src;
+          if (typeof raw !== "string" || !raw) throw new Error("秀米未返回图片地址");
+          let converted = raw;
+          if (typeof imageHandler?.runtimeImageURI === "function") converted = imageHandler.runtimeImageURI(raw) || raw;
+          if (!/^(https?:)?\/\//i.test(converted)) throw new Error("秀米未返回可持久化的 HTTP(S) 图片地址");
+          const url = safeSrc(converted);
+          for (const {obj, field} of cells) obj[field] = url;
+          progress('图片已上传', 32 + 43 * index / uploadQueue.length, index, uploadQueue.length);
+        } catch (error) {
+          // Never log raw embedded image data or credential-bearing URLs.
+          const detail = String(error?.message || "未知异常").replace(/data:image\/[^\s,]+;base64,[a-z\d+/=\s]+/gi, "[内嵌图片]").replace(/https?:\/\/\S+/gi, "[图片地址]").slice(0, 200);
+          fail(`内嵌图片 ${index}/${uploadQueue.length} 图库上传失败：${detail}`);
+        } finally { clearTimeout(timer); }
+      }
     }
+    progress('正在写入正文模块', 78, 0, staged.length);
+    if (progressToken) await new Promise(resolve => setTimeout(resolve, 0));
+    if (!stillTarget()) fail("目标草稿发生变化，请打开空白稿件后重试");
     if (paperId() !== initialPaper || dialog() || pages.getActivePage()?.find(".tn-page-inst").compInst()?.comp !== pageInst.comp)
-      fail("目标草稿已切换或弹出对话框，未写入内容");
+      fail("请打开目标草稿并关闭对话框后重试");
     // 秀米可能在初始化原生组件时自动补充元信息，不额外设置内容一致性阻断。
     manager.facility.beforeInsertingComps(staged, "static", rootGroup.hostCompInst);
-    if (paperId() !== initialPaper) fail("目标稿件已切换，未写入内容");
+    if (paperId() !== initialPaper) fail("目标稿件已切换，请重新导入");
     const previous = [...model], previousStyle = clone(pageStyle);
     const styleNext = clone(b.pageStyle);
     for (const key of Object.keys(pageStyle)) if (!own(styleNext, key)) styleNext[key] = undefined;
@@ -309,8 +336,9 @@ export async function nativeBlueprintInPage(request = {}, action = "capture") {
       const run = () => { try { perform(); resolve(); } catch (e) { reject(e); } };
       if (rootScope.$$phase) rootScope.$evalAsync(run); else rootScope.$apply(run);
     });
-    return { ok: true,
-      message: `已导入 ${staged.length} 个原生模块（文字 ${changed.text} 处，图片 ${changed.image} 张），请在秀米检查排版。` };
+    progress('正文模块已写入', 86, staged.length, staged.length);
+    return { ok: true, uploadedImages: uploadQueue.length,
+      message: '导入完成，请保存' };
   } catch (error) {
     return { ok: false, message: error instanceof Error ? error.message : "原生模板操作失败" };
   } finally { if (ownsLock) delete window[LOCK]; }

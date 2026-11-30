@@ -187,7 +187,7 @@ export function extractContentMetadata(html) {
           // match complete known prompts; callers validate metadata identity.
           const prompt = pageTitle.trim().replace(/\s+/g, ' ')
             .replace(/^(?:微信公众平台|微信读书)\s*[-—|:：]\s*/, '')
-            .replace(/[。！!]$/, '');
+            .replace(/[！!]$/, '');
           if (/^(?:访问)?环境异常(?:[，,：: ]+(?:请)?完成验证后继续访问)?$/.test(prompt) ||
               /^(?:请)?完成验证后继续访问$/.test(prompt) ||
               /^请(?:输入验证码|完成安全验证)(?:后继续访问)?$/.test(prompt)) verification = true;

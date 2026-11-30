@@ -19,8 +19,8 @@ export function parseBody(raw) {
   }
   const gallery=parseGalleryHtml(raw);if(gallery)return gallery;
   const message=doc.body.textContent || '';
-  if(message.includes('你暂无权限查看此页面内容'))throw new Error('当前登录会话没有阅读正文的权限。');
-  throw Object.assign(new Error('页面未包含可识别的文字正文，已记录缺失项。'),{code:'body_unavailable'});
+  if(message.includes('你暂无权限查看此页面内容'))throw new Error('当前登录会话没有阅读正文的权限');
+  throw Object.assign(new Error('页面没有可识别的文字正文'),{code:'body_unavailable'});
 }
 export function markdownBody(html) {
   const doc=new DOMParser().parseFromString(html,'text/html');

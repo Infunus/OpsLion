@@ -10,7 +10,7 @@ python scripts/build.py examples/06-all-modules.json -o 全部组件测试.xiumi
 
 ## 自动出现、无需手写的组件
 
-`banner → code_intro → divider` 固定开场；`shows_panel` 为正文末的必备空白百讲演出区；`code_outro → credits → footer` 固定结尾。中间视内容加入 `divider`、`section`、`transition_review`、`transition_notice`。这些结构已经在 `scripts/build.py` 定义了准确顺序。
+`banner → code_intro → divider` 固定开场；`shows_panel` 为正文末的必备空白百讲演出区；`code_outro → organization → footer` 固定结尾。中间视内容加入 `divider`、`section`、`transition_review`、`transition_notice`。这些结构已经在 `scripts/build.py` 定义了准确顺序。
 
 ## 人工最常填写的四组数据
 
@@ -28,7 +28,7 @@ python scripts/build.py examples/06-all-modules.json -o 全部组件测试.xiumi
 ]
 ```
 
-`upcoming` 结构相同。每个大区一个原生 `news_panel`；其内部复制多个类别、标题和正文子组件。`fields` 顺序即正文输出顺序。`link` 可以附加 `"link":{"label":"原文标题","url":"https://..."}`，默认使用采集到的真实原文地址生成可点击链接；`links_enabled:false` 时仅显示文字。地址缺失时不猜测或拼接。
+`upcoming` 结构相同。每个大区一个原生 `news_panel`；其内部复制多个类别、标题和正文子组件。`fields` 顺序即正文输出顺序。`link` 可以附加 `"link":{"label":"原文标题","url":"https://..."}`，默认 `links_enabled:true`，显示指向来源真实 URL 的可点击标题；仅明确设置 `links_enabled:false` 才退化为普通文字；无 URL 时不生成链接。
 
 **百讲演出（必备）**：不需要数据字段。无条件保留“下周百讲演出速览”及其原生浅蓝方框，方框内恰好一个空白的原生文本框。放在后续资讯之后、重要提示之前，由用户在秀米中手动完成，不要自动填演出内容。
 
@@ -46,4 +46,6 @@ python scripts/build.py examples/06-all-modules.json -o 全部组件测试.xiumi
 - 结构预览只能核对顺序；真实视觉需在秀米导入后确认
 
 
-**每期文案筛选规则：** 上周回顾仅选有明确证据与信科本科生直接相关的已发生事项；下周及后续选信科本科生可参与或直接相关的未来事项。回顾不保留报名人数等无用招募统计。每个动态资讯段落末尾不写句号；见 `TEMPLATE_CONTRACT.md` 第 3 节。
+**每期文案筛选规则：** 上周回顾选与信科本科生相关的本期事项，大信科内容优先保留，仅有预告时标明原定安排；下周及后续选信科本科生可参与或直接相关的未来事项。回顾不保留报名人数等无用招募统计。每个动态资讯段落末尾不写句号；见 `TEMPLATE_CONTRACT.md` 第 3 节及 `references/source-workflow.md` §5.1。
+
+**联系区固定规范**：原生浅蓝背景，“联系我们”与正文重点词组加粗，公共邮箱标签和地址分行，邮箱后有“学生会负责人：”空白字段。仅官方制作时从 creator-profile.json 写入本机负责人信息，模板绝不预填。末尾无文案／排版／校对。

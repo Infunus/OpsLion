@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="zh-CN">
+
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>历史错误报告</title>
+    <style>
+        :root {
+            font-family: system-ui, "Microsoft YaHei", sans-serif;
+            color: var(--text);
+            background: var(--bg)
+        }
+
+        body {
+            max-width: 560px;
+            margin: 64px auto;
+            padding: 0 20px
+        }
+
+        h1 {
+            font-size: 20px;
+            margin: 0 0 15px
+        }
+
+        p {
+            font-size: 13px;
+            color: var(--muted);
+            line-height: 1.8
+        }
+
+        section {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 21px
+        }
+
+        button {
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            padding: 10px 15px;
+            background: var(--surface);
+            color: var(--accent);
+            cursor: pointer;
+            font: inherit;
+            font-size: 13px;
+            margin: 6px 8px 5px 0
+        }
+
+        button.primary {
+            background: var(--action-bg);
+            color: var(--action-text);
+            border-color: var(--action-bg)
+        }
+
+        button.danger {
+            color: var(--error)
+        }
+
+        button:disabled {
+            opacity: .6
+        }
+
+        #message {
+            min-height: 20px
+        }
+
+        small {
+            color: var(--muted)
+        }
+    </style>
+    <link rel="stylesheet" href="theme.css">
+    <script type="module" src="theme.js"></script>
+</head>
+
+<body>
+    <h1>日志</h1>
+    <section>
+        <p id="summary">正在读取本地记录…</p>
+        <button id="export" class="primary">导出历史日志</button>
+        <button id="clear" class="danger">清空本地记录</button>
+        <p id="message" role="status"></p>
+    </section>
+    <p><small>日志保留 14 天，最多 600 条</small></p>
+    <script type="module" src="diagnostics-ui.js"></script>
+</body>
+
+</html>

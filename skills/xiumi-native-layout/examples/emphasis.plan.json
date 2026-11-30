@@ -3,7 +3,7 @@
   "title": "示例：原标题及局部加粗",
   "sequence": [
     {
-      "id": "score",
+      "id": "registration-deadline",
       "source": 0,
       "richText": [
         {
@@ -12,18 +12,14 @@
           ],
           "runs": [
             {
-              "text": "林子川",
+              "text": "请于"
+            },
+            {
+              "text": "11月30日18:00",
               "bold": true
             },
             {
-              "text": "打入三球，信科 "
-            },
-            {
-              "text": "4:3",
-              "bold": true
-            },
-            {
-              "text": " 取胜"
+              "text": "前完成报名"
             }
           ]
         }

@@ -5,7 +5,7 @@ from docx import Document
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'scripts'))
 from native_packet import build
-from audit_emphasis import source_emphasis,output_emphasis,normalize
+from audit_emphasis import source_emphasis,output_emphasis,normalize,density_warnings,BoldHTML
 from test_native_packet import fixture
 
 
@@ -41,3 +41,15 @@ class InheritedBoldTests(unittest.TestCase):
    src=Path(td)/'heading.docx';doc=Document();p=doc.add_paragraph('赛后展望',style='Heading 1');doc.save(src)
    # Standard Heading 1 is bold in built-in Word styles.
    self.assertIn('赛后展望',source_emphasis(src))
+
+class BoldDensityTests(unittest.TestCase):
+ def test_density_warning_exempts_titles_and_source(self):
+  body='普通叙事内容不应为了制造强调而将整段连续文字全部加粗。'
+  cell={'sequence_index':0,'source':0,'path':['txt1'],'text':body,'bold_spans':[body]}
+  self.assertEqual(len(density_warnings([cell])),1)
+  self.assertEqual(density_warnings([cell],titles=[body]),[])
+  self.assertEqual(density_warnings([cell],source_spans=[body]),[])
+  self.assertEqual(density_warnings([{**cell,'bold_spans':[]}]),[])
+ def test_explicit_normal_overrides_inherited_bold(self):
+  parser=BoldHTML({},True);parser.feed('<p style="font-weight: normal">正文<strong>重点</strong>普通</p>')
+  self.assertEqual(parser.segments(),['重点'])

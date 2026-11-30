@@ -5,7 +5,7 @@ export function database() {
     request.onupgradeneeded = () => { for (const name of ['meta','bodies','images','archives']) request.result.createObjectStore(name); };
     request.onsuccess = () => { const db = request.result; db.onversionchange = () => { db.close(); opening = null; }; resolve(db); };
     request.onerror = () => reject(request.error);
-    request.onblocked = () => reject(new Error('请关闭其他采集台标签页后重试。'));
+    request.onblocked = () => reject(new Error('请关闭其他采集台标签页后重试'));
   }).catch(error => { opening = null; throw error; });
   return opening;
 }

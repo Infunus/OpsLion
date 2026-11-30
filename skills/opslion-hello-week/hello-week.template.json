@@ -1,7 +1,7 @@
 {
   "schema": "hello-week/native-v2",
-  "version": "2.2.0",
-  "engine": "支持 xiumi-bridge/v4 原生协议的 OpsLion 插件 / xiumi-bridge/v4",
+  "version": "4.0.3",
+  "engine": "支持 v4 原生协议的 OpsLion 插件 / xiumi-bridge/v4",
   "source": {
     "paperId": "123456",
     "url": "https://xiumi.us/studio/v5#/paper/for/123456/cube/0"
@@ -2003,7 +2003,7 @@
                 "padding": "0px 0px 0px 0px",
                 "textAlign": "justify"
               },
-              "text": "<p><strong>// 【联系我们】</strong></p><p>欢迎通过学生会公共邮箱反馈意见建议和权益诉求。</p><p><strong>学生会公共邮箱：</strong>weekly@example.com</p>",
+              "text": "<p><strong>// 【联系我们】</strong></p><p><br></p><p>如果您有<strong>对于学生会组织建设和活动开展的意见和建议</strong>，或是有<strong>需要学生会帮助解决的权益诉求</strong>，欢迎通过以下方式联系我们：</p><p><br></p><p><strong>学生会公共邮箱：</strong></p><p>weekly@example.com</p><p><br></p><p><strong>学生会负责人：</strong></p><p><br></p>",
               "type": "text"
             }
           }
@@ -2083,46 +2083,6 @@
         "type": "text"
       }
     },
-    "credits": {
-      "_comp": {
-        "$$tnEditingAttr": {
-          "hidden": false,
-          "locked": false,
-          "selected": false
-        },
-        "$$tnPresentAttr": {},
-        "_$uuid": "comp-d5RzoxBrePgSZWmg",
-        "_viewport": {
-          "WIDTH": 415,
-          "_BACKVIEW": "191668221:1726970138:69575130:69575130:80490743:9",
-          "_FRONTVIEW": "267642492:1705028111:12245083:12245083:2102971114:13"
-        },
-        "constraint": {
-          "opMenu": {
-            "text-merged": true
-          },
-          "pose": {
-            "resize": "h"
-          }
-        },
-        "pose": {
-          "height": null,
-          "position": "static",
-          "width": null
-        },
-        "style": {},
-        "tplId": "paper-cp:header/1-txt-normal"
-      },
-      "txt1": {
-        "constraint": {},
-        "style": {
-          "paragraphMargin": 8,
-          "textAlign": "justify"
-        },
-        "text": "<p style=\"text-align: right;\">北京大学信息科学技术学院学生会</p>",
-        "type": "text"
-      }
-    },
     "footer": {
       "_comp": {
         "$$tnEditingAttr": {
@@ -2165,15 +2125,47 @@
         },
         "type": "image"
       }
+    },
+    "organization": {
+      "_comp": {
+        "$$tnEditingAttr": {
+          "hidden": false,
+          "locked": false,
+          "selected": false
+        },
+        "$$tnPresentAttr": {},
+        "_$uuid": "comp-d5RzoxBrePgSZWmg",
+        "_viewport": {
+          "WIDTH": 415,
+          "_BACKVIEW": "191668221:1726970138:69575130:69575130:80490743:9",
+          "_FRONTVIEW": "267642492:1705028111:12245083:12245083:2102971114:13"
+        },
+        "constraint": {
+          "opMenu": {
+            "text-merged": true
+          },
+          "pose": {
+            "resize": "h"
+          }
+        },
+        "pose": {
+          "height": null,
+          "position": "static",
+          "width": null
+        },
+        "style": {},
+        "tplId": "paper-cp:header/1-txt-normal"
+      },
+      "txt1": {
+        "constraint": {},
+        "style": {
+          "paragraphMargin": 8,
+          "textAlign": "justify"
+        },
+        "text": "<p style=\"text-align: right;\">北京大学信息科学技术学院学生会</p>",
+        "type": "text"
+      }
     }
   },
-  "notes": {
-    "review": "在固定浅蓝色组合面板内按 [类别标题, 资讯标题, 资讯正文] 重复生成",
-    "upcoming": "同上；栏目只由当前资料确定",
-    "notices": "有提醒时才插入标题 + 提示正文",
-    "performances": "百讲演出为每期必备的手动填写区；固定位置保留标题与浅蓝框，仅有一个空白原生文本组件。",
-    "preferred_source": "用户上传的 26春第十周 Xiumi v5 原生抓取，非旧版 HTML",
-    "legacy_reference": "旧版 v1 仅参考常用栏目、署名和每周更新约定，不混用 Bridge v3",
-    "usage_guide": "README.md and component-guide.md; all 14 native seeds documented"
-  }
+  "notes": "{'review': '在固定浅蓝色组合面板内按 [类别标题, 资讯标题, 资讯正文] 重复生成', 'upcoming': '同上；栏目只由当前资料确定', 'notices': '有提醒时才插入标题 + 提示正文', 'performances': '百讲演出为每期必备的手动填写区；固定位置保留标题与浅蓝框，仅有一个空白原生文本组件。', 'preferred_source': '用户上传的 26春第十周 Xiumi v5 原生抓取，非旧版 HTML', 'legacy_reference': '旧版 v1 仅参考常用栏目、署名和每周更新约定，不混用 Bridge v3', 'usage_guide': 'README.md and component-guide.md; all 14 native seeds documented'}；联系区含加粗标题、介绍重点、公共邮箱换行和学生会负责人空位；不在模板中写入负责人姓名电话，官方生成时按 creator-profile.json 补全；文末仅保留组织落款，无文案排版校对署名"
 }

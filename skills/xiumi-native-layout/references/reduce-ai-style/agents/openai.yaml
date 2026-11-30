@@ -1,0 +1,6 @@
+interface:
+  display_name: "文案去套话"
+  short_description: "按用户明确要求精简套话和重复包装，保留事实、细节及作者语气"
+  default_prompt: "使用 $reduce-ai-style，按我的要求修改这份文案，减少套话和重复表达，保留事实与人物细节"
+policy:
+  allow_implicit_invocation: false

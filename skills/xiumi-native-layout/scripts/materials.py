@@ -13,7 +13,9 @@ NS={'w':'http://schemas.openxmlformats.org/wordprocessingml/2006/main',
  'wp':'http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing',
  'v':'urn:schemas-microsoft-com:vml'}
 W='{'+NS['w']+'}'; R='{'+NS['r']+'}'
-MAX_BYTES=256*1024*1024;MAX_FILE=64*1024*1024;MAX_IMAGE=12*1024*1024
+# ZIP expansion / memory safety thresholds are separate from the removed text/image
+# character limits. These guard against decompression bombs, not picture quality.
+MAX_BYTES=256*1024*1024;MAX_FILE=64*1024*1024
 IMAGES={'.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg','.gif':'image/gif','.webp':'image/webp','.avif':'image/avif'}
 
 def xml(data):
@@ -46,7 +48,6 @@ def decode(data):
 def image_info(data, suffix):
     mime=IMAGES.get(suffix.lower())
     if not mime:raise LayoutError('图片格式不受原生导入协议支持: '+suffix)
-    if len(data)>MAX_IMAGE:raise LayoutError('单张图片超过 12 MiB；请明确决定压缩或替换')
     expected = ((mime=='image/png' and data.startswith(b'\x89PNG\r\n\x1a\n')) or
       (mime=='image/jpeg' and data.startswith(b'\xff\xd8')) or (mime=='image/gif' and data[:6] in (b'GIF87a',b'GIF89a')) or
       (mime=='image/webp' and data[:4]==b'RIFF' and data[8:12]==b'WEBP') or

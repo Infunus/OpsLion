@@ -51,7 +51,7 @@ python S/scripts/native_packet.py inspect /path/模板.xiumi.json --out /path/wo
 
 - `nativeTables`（可选）：根据真实抓取的 `paper-cp:layout/classic-table-normal`，为指定组件路径生成本期完整表格数据（可动态增减行、指定列宽、局部加粗、可验证的横向合并）。该组件必须已存在于当前模板的 `blueprint.modules`；单独的参考表格要先用 `scripts/import_native_table.py` 导入。格式与示例见 `native-tables.md`。
 
-- `richText`（可选）：原稿含有**局部加粗**或需要主动局部强调时，给特定原生文字 cell 提供完整文字 runs（其中 `bold: true` 的文字生成 `<strong>`），例如 `{"path":["txt1"],"runs":[{"text":"林子川","bold":true},{"text":"完成帽子戏法"}]}`。**与同 cell 的 edits 互斥**；生成器自动为此实例创建新原生模块及正确 slots，保留原始模板其他实例。多自然段使用 `paragraphs` 且数量必须与来源 `<p>` 一致，详见 `emphasis.md`。
+- `richText`（可选）：原稿含有**局部加粗**或少量必要信息确需主动局部强调时，给特定原生文字 cell 提供完整文字 runs（其中 `bold: true` 的文字生成 `<strong>`），例如 `{"path":["txt1"],"runs":[{"text":"11月30日18:00","bold":true},{"text":"完成帽子戏法"}]}`。**与同 cell 的 edits 互斥**；生成器自动为此实例创建新原生模块及正确 slots，保留原始模板其他实例。多自然段使用 `paragraphs` 且数量必须与来源 `<p>` 一致，详见 `emphasis.md`。
 
 ### stylePatches 执行原理
 
@@ -80,11 +80,11 @@ python S/scripts/native_packet.py inspect /path/模板.xiumi.json --out /path/wo
 
 ### 局部加粗不会通过普通 edits 传递
 
-Word `materials.json` 已含文字 runs 的 `bold` 标记。生成时根据每个段落的原有加粗和必要新增强调，组合出 `richText` runs；保留原文文字内容。**禁止在普通 edits 字符串中直接传 `<strong>` HTML**，导入端会把它当普通文字而不是富文本。多个相同语义层级标题应统一 `<strong>`，优先加粗。
+Word `materials.json` 已含文字 runs 的 `bold` 标记。正文默认不新增粗体；生成时以每个段落的原有加粗和极少量明确必要的新增强调组合出 `richText` runs；保留原文文字内容。**禁止在普通 edits 字符串中直接传 `<strong>` HTML**，导入端会把它当普通文字而不是富文本。多个相同语义层级标题应统一 `<strong>`，优先加粗。
 
 ### 图片来源与替换
 
-生成期间 `W/materials.json` 的素材含真实 `src` Base64；计划中使用素材 ID 即可。若用户已有 HTTPS 素材地址，直接写入完整 URL。不修改 `blueprint.slots[*].original`，它始终描述来源的原始值。
+生成期间 `W/materials.json` 的素材含真实 `src` Base64；计划中使用素材 ID 即可。已有有效 HTTPS 素材地址直接复用。不修改 `blueprint.slots[*].original`，它始终描述来源原始值。无论大小均允许在包中内嵌原图；支持大小分流的插件负责小图直插、大图自动上传图库后回填 URL。Skill 不预上传、不伪造图库地址、不根据 Base64 长度拒绝图片；具体阈值由插件控制。参见 `materials.md` 的实际实现边界和保存核验。
 
 ### 原始包已是 AI 成稿
 

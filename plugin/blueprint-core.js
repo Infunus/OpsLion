@@ -18,8 +18,8 @@ export function validateBlueprint(input) {
     if (s.kind === "text" && (!Number.isInteger(s.run) || s.run < 0 || typeof s.original !== "string")) throw new Error("文本片段的定位信息有误");
     if (s.kind === "image" && (typeof s.original !== "string" || typeof s.field !== "string")) throw new Error("图片资源的定位信息有误");
   }
-  if (JSON.stringify({ modules: b.modules, pageStyle: b.pageStyle }).length > 8_000_000)
-    throw new Error("完整模板超过 8MB，请拆分模板后重试");
+  // No character-count ceiling: images may be embedded as full-resolution Base64.
+  // Structural limits above protect the editor without rejecting high-quality photos.
   return b;
 }
 
@@ -42,7 +42,7 @@ export function validateLayoutPlan(input) {
     idSet.add(entry.id);
     for (const [id, value] of Object.entries(entry.edits)) {
       const slot = slots.get(id);
-      if (!slot || slot.module !== entry.source || typeof value !== "string" || value.length > (slot.kind === "image" ? 17_000_000 : 50000))
+      if (!slot || slot.module !== entry.source || typeof value !== "string")
         throw new Error("布局修改包含无效片段、跨模块引用或过长内容");
       if (slot.kind === "text" && /[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(value)) throw new Error("文字包含非法控制字符");
     }

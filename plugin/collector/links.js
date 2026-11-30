@@ -45,10 +45,10 @@ export function extractLink(raw, item, bookId) {
   return validateMetadata(item,bookId,extractContentMetadata(raw));
 }
 const reasons={
-  not_resolved:'尚未取得真实原文链接',missing_meta:'页面未提供原文元数据',empty_meta:'原文元数据为空',
+  not_resolved:'未取得原文链接',missing_meta:'页面未提供原文元数据',empty_meta:'原文元数据为空',
   title_mismatch:'原文标题与目录不符',publisher_mismatch:'原文公众号与目录不符',invalid_review_id:'文章标识与公众号不符',
-  invalid_article_url:'页面未提供有效微信原文地址',missing_article_field:'原文地址缺少或重复定位参数',invalid_article_field:'原文定位参数无效',
+  invalid_article_url:'页面未提供有效微信地址',missing_article_field:'原文地址缺少或重复定位参数',invalid_article_field:'原文定位参数无效',
   ambiguous_meta:'原文元数据存在冲突',invalid_html:'无法可靠解析原文元数据',invalid_entity:'原文元数据编码异常',
   verification_page:'页面要求验证',request_failed:'补取原文链接失败',
 };
-export const linkReasonText = reason => reasons[reason] || '未能确认真实原文链接';
+export const linkReasonText = reason => reasons[reason] || '原文链接尚且存疑';

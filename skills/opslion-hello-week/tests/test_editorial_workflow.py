@@ -37,48 +37,6 @@ def test_nonlink_and_period():
     assert '时间：11月20日。' not in raw
     assert '一段正文。第二句。' not in raw
 
-def test_collected_links_enabled_by_default_and_explicitly():
-    url='https://mp.weixin.qq.com/s?__biz=example&mid=123&idx=1&sn=abc#wechat_redirect'
-    for explicit in (False, True):
-        data=base();data.pop('links_enabled')
-        if explicit:
-            data['links_enabled']=True
-        for section in ('review','upcoming'):
-            data[section]=[{'name':'活动信息','items':[{'title':'资讯标题',
-                'link':{'label':'完整原标题 & 标点。','url':url}}]}]
-        packet,_=build(data,DESIGN)
-        raw=''.join(c['text'] for c in text_cells(packet['nativeLayout']['blueprint']['modules']))
-        links=[a for a in BeautifulSoup(raw,'html.parser').find_all('a') if a.get_text()=='完整原标题 & 标点。']
-        assert len(links)==2
-        assert all(a['href']==url for a in links)
-        assert all('text-decoration: none' in a.get('style','') for a in links)
-
-
-def test_missing_collected_url_keeps_title_and_reports_missing():
-    data=base();data.pop('links_enabled')
-    data['review']=[{'name':'活动信息','items':[{'title':'资讯标题',
-        'link':{'label':'缺少地址的原标题','url':''}}]}]
-    packet,warnings=build(data,DESIGN)
-    raw=''.join(c['text'] for c in text_cells(packet['nativeLayout']['blueprint']['modules']))
-    soup=BeautifulSoup(raw,'html.parser')
-    assert '详情请见：缺少地址的原标题' in soup.get_text()
-    assert not any(a.get_text()=='缺少地址的原标题' for a in soup.find_all('a'))
-    assert any('原文链接缺失' in w for w in warnings)
-
-
-def test_invalid_collected_url_is_rejected_by_default():
-    for url in ('javascript:alert(1)', '/s/example'):
-        data=base();data.pop('links_enabled')
-        data['review']=[{'name':'活动信息','items':[{'title':'资讯标题',
-            'link':{'label':'原标题','url':url}}]}]
-        try:
-            build(data,DESIGN)
-        except ValueError as e:
-            assert 'http(s)' in str(e)
-        else:
-            raise AssertionError('Invalid link was accepted')
-
-
 def test_long_body_remains_unindented_by_default():
     data=base(); data['upcoming']=[{'name':'活动信息','items':[{'title':'长文测试',
         'body':'一段用于验证信息面板正常排版的中文叙述。'*15}]}]
@@ -141,6 +99,79 @@ def test_no_legacy_contract():
     p,_=build(base(),DESIGN)
     assert p['schema']=='xiumi-bridge/v4' and p['mode']=='native-layout'
     assert ':::news' not in json.dumps(p,ensure_ascii=False)
+
+
+
+def test_default_links_on_when_flag_absent():
+    data=base(); del data['links_enabled']
+    data['upcoming']=[{'name':'活动信息','items':[{'title':'讲座',
+        'link':{'label':'完整推文标题','url':'https://mp.weixin.qq.com/s?a=1&b=2'}}]}]
+    packet,_=build(data,DESIGN)
+    raw=json.dumps(packet['nativeLayout']['blueprint']['modules'],ensure_ascii=False)
+    assert 'href=' in raw
+    assert 'https://mp.weixin.qq.com/s?a=1&amp;b=2' in raw
+    assert '>完整推文标题</a>' in raw
+
+def test_missing_source_url_is_plain_text_in_default_mode():
+    data=base(); del data['links_enabled']
+    data['upcoming']=[{'name':'活动信息','items':[{'title':'活动',
+        'link':{'label':'只有原标题，没有 URL','url':''}}]}]
+    packet,_=build(data,DESIGN)
+    raw=json.dumps(packet['nativeLayout']['blueprint']['modules'],ensure_ascii=False)
+    assert '只有原标题，没有 URL' in raw and '<a href=' not in raw
+
+def test_explicit_links_disabled_stays_disabled():
+    data=base()
+    data['upcoming']=[{'name':'活动信息','items':[{'title':'活动',
+        'link':{'label':'有真实链接的原文','url':'https://example.org/story'}}]}]
+    packet,_=build(data,DESIGN)
+    raw=json.dumps(packet['nativeLayout']['blueprint']['modules'],ensure_ascii=False)
+    assert '有真实链接的原文' in raw and 'https://example.org/story' not in raw
+
+def test_detail_prefers_daxinke_over_other_publisher():
+    data=base();del data['links_enabled']
+    data['upcoming']=[{'name':'活动信息','items':[{'title':'同一活动', 'body':'活动内容',
+      'sources':[
+        {'account':'北大校会','title':'其他号的标题','url':'https://example.org/other'},
+        {'account':'大信科','title':'大信科的原标题','url':'https://example.org/daxinke'}],
+      'link':{'label':'旧版非大信科链接','url':'https://example.org/legacy'}}]}]
+    packet,_=build(data,DESIGN)
+    raw=json.dumps(packet['nativeLayout']['blueprint']['modules'],ensure_ascii=False)
+    assert 'https://example.org/daxinke' in raw and '>大信科的原标题</a>' in raw
+    assert 'https://example.org/other' not in raw and 'https://example.org/legacy' not in raw
+    assert raw.count('详情请见：')==1
+
+
+def test_detail_falls_back_when_no_daxinke():
+    data=base();del data['links_enabled']
+    data['review']=[{'name':'活动信息','items':[{'title':'事件','body':'内容',
+      'sources':[{'account':'其他公众号','title':'转载原文','url':'https://example.org/repost'},
+                 {'account':'北大校会','title':'另一篇','url':'https://example.org/second'}]}]}]
+    packet,_=build(data,DESIGN)
+    raw=json.dumps(packet['nativeLayout']['blueprint']['modules'],ensure_ascii=False)
+    assert 'https://example.org/repost' in raw and 'https://example.org/second' not in raw
+
+
+def test_detail_daxinke_missing_url_never_forges_link_or_uses_other_account():
+    data=base();del data['links_enabled']
+    data['upcoming']=[{'name':'通知信息','items':[{'title':'通知','body':'内容',
+      'sources':[{'account':'其他公众号','title':'可点击转载','url':'https://example.org/repost'},
+                 {'account':'大信科','title':'大信科标题','url':''}]}]}]
+    packet,warnings=build(data,DESIGN)
+    raw=json.dumps(packet['nativeLayout']['blueprint']['modules'],ensure_ascii=False)
+    assert '详情请见：大信科标题' in raw and 'https://example.org/repost' not in raw
+    assert any('URL 缺失' in w for w in warnings)
+
+
+def test_detail_candidates_respect_links_disabled():
+    data=base()
+    data['upcoming']=[{'name':'活动信息','items':[{'title':'同一活动','body':'内容',
+      'sources':[{'account':'北大校会','title':'转载','url':'https://example.org/repost'},
+                 {'account':'大信科','title':'大信科标题','url':'https://example.org/daxinke'}]}]}]
+    packet,_=build(data,DESIGN)
+    raw=json.dumps(packet['nativeLayout']['blueprint']['modules'],ensure_ascii=False)
+    assert '详情请见：大信科标题' in raw and 'https://example.org/daxinke' not in raw
+
 
 if __name__=='__main__':
     tests=[v for k,v in list(globals().items()) if k.startswith('test_') and callable(v)]

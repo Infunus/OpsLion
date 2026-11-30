@@ -52,7 +52,7 @@ class BoldHTML(HTMLParser):
     def __init__(self,edit_runs,full_bold=False):
         super().__init__(convert_charrefs=True)
         self.edits=edit_runs;self.default=bool(full_bold);self.flags=[]
-        self.index=0;self.bold_segments=[];self.current=''
+        self.index=0;self.bold_segments=[];self.current='';self.all_text=''
     def _flush(self):
         if self.current.strip():self.bold_segments.append(self.current)
         self.current=''
@@ -64,25 +64,27 @@ class BoldHTML(HTMLParser):
             return
         props=dict(attrs)
         style=props.get('style','')
-        match=re.search(r'font-weight\s*:\s*(bold|bolder|[6-9]00)',style,re.I)
-        flag=tag in ('strong','b') or bool(match)
-        self.flags.append(self.default or flag or (self.flags[-1] if self.flags else False))
+        match=re.search(r'font-weight\s*:\s*(bold|bolder|normal|[1-9]00)\b',style,re.I)
+        inherited=self.flags[-1] if self.flags else self.default
+        flag=(tag in ('strong','b') or inherited)
+        if match:flag=weight({'fontWeight':match.group(1)})
+        self.flags.append(flag)
     def handle_startendtag(self,tag,attrs):
         if tag=='br':self._flush()
     def handle_endtag(self,tag):
         if tag in ('p','div','br'):self._flush()
         if self.flags:self.flags.pop()
     def handle_data(self,data):
-        t=self.edits.get(self.index,data);self.index+=1
-        if self.default or (self.flags and self.flags[-1]):self.current+=t
+        t=self.edits.get(self.index,data);self.index+=1;self.all_text+=t
+        if (self.flags[-1] if self.flags else self.default):self.current+=t
         else:self._flush()
     def segments(self):
         self._flush();return self.bold_segments
 
 
-def output_emphasis(packet):
+def output_emphasis(packet, *, include_cells=False):
     blueprint=packet['nativeLayout']['blueprint'];slot_lookup={s['id']:s for s in blueprint['slots']}
-    bold_segments=[];alltexts=[]
+    bold_segments=[];alltexts=[];cells=[]
     def traverse(obj,path):
         if isinstance(obj,dict):
             if obj.get('type')=='text' and isinstance(obj.get('text'),str):
@@ -92,7 +94,7 @@ def output_emphasis(packet):
                     yield from traverse(v,path+[k])
         elif isinstance(obj,list):
             for i,v in enumerate(obj):yield from traverse(v,path+[i])
-    for seq in packet['nativeLayout']['sequence']:
+    for seq_index,seq in enumerate(packet['nativeLayout']['sequence']):
         source=seq['source']
         edits={}
         for key,val in seq['edits'].items():
@@ -101,16 +103,31 @@ def output_emphasis(packet):
         for path,cell in traverse(blueprint['modules'][source],[source]):
             parsed=BoldHTML(edits.get(tuple(path),{}),weight(cell.get('style')))
             parsed.feed(cell['text'])
-            bold_segments.extend(parsed.segments())
-            # A second parser for text with edits, without stripping real markup
-            class Plain(HTMLParser):
-                def __init__(self,edits):super().__init__(convert_charrefs=True);self.edits=edits;self.i=0;self.acc=''
-                def handle_data(self,t):self.acc+=self.edits.get(self.i,t);self.i+=1
-            plain=Plain(edits.get(tuple(path),{}));plain.feed(cell['text']);alltexts.append(plain.acc)
-    return bold_segments,alltexts
+            spans=parsed.segments()
+            bold_segments.extend(spans);alltexts.append(parsed.all_text)
+            cells.append({'sequence_index':seq_index,'source':source,'path':path[1:],
+                          'text':parsed.all_text,'bold_spans':spans})
+    return (bold_segments,alltexts,cells) if include_cells else (bold_segments,alltexts)
 
 
 def normalize(s):return re.sub(r'\s+','',html.unescape(s))
+
+
+def density_warnings(cells, titles=(), source_spans=()):
+    titles={normalize(t) for t in titles}
+    source_spans={normalize(t) for t in source_spans}
+    warnings=[]
+    for cell in cells:
+        content=normalize(cell['text']); total=len(content)
+        count=sum(len(normalize(t)) for t in cell['bold_spans'])
+        if total<25 or content in titles or content in source_spans or not count:continue
+        ratio=min(count/total,1.0)
+        if ratio>=.35:
+            warnings.append({'sequence_index':cell['sequence_index'],'source':cell['source'],
+                             'path':cell['path'],'preview':cell['text'][:80],
+                             'bold_chars':count,'text_chars':total,'bold_ratio':round(ratio,3),
+                             'reason':'full_or_near_full_bold' if ratio>=.9 else 'high_bold_density'})
+    return warnings
 
 
 def main():
@@ -121,21 +138,27 @@ def main():
     p.add_argument('--out')
     args=p.parse_args()
     spans=source_emphasis(args.source)
-    blob,alltext=output_emphasis(json.loads(Path(args.packet).read_text('utf-8')))
+    blob,alltext,cells=output_emphasis(json.loads(Path(args.packet).read_text('utf-8')),include_cells=True)
     joined='|'.join(normalize(x) for x in blob)
     missing=[s for s in spans if normalize(s) and normalize(s) not in joined]
-    group_reports=[]
+    group_reports=[];title_texts=[]
     if args.title_groups:
         groups=json.loads(Path(args.title_groups).read_text('utf-8'))['groups']
         for group in groups:
-            name=group['name'];titles=group['titles']
-            rows=[{'title':t,'present':any(normalize(t) in normalize(x) for x in alltext),
-                   'bold':any(normalize(t) in normalize(x) for x in blob)} for t in titles]
-            group_reports.append({'name':name,'members':rows,'consistent_bold':bool(rows) and all(r['present'] and r['bold'] for r in rows)})
+            name=group['name'];titles=group['titles'];title_texts.extend(titles)
+            rows=[]
+            for t in titles:
+                hits=[c for c in cells if normalize(c['text'])==normalize(t)]
+                states=set('bold' if sum(len(normalize(x)) for x in c['bold_spans'])==len(normalize(t)) else 'partial' if c['bold_spans'] else 'normal' for c in hits)
+                state=next(iter(states)) if len(states)==1 else 'mixed' if states else 'missing'
+                rows.append({'title':t,'present':bool(hits),'bold':state=='bold','weight':state})
+            uniform=bool(rows) and len({r['weight'] for r in rows})==1 and rows[0]['weight'] in ('bold','normal')
+            group_reports.append({'name':name,'members':rows,'consistent_bold':uniform})
     report={'ok':not missing and all(g['consistent_bold'] for g in group_reports),
             'source_bold_spans':len(spans),'missing_bold_spans':missing,
             'output_bold_segments':len(blob),'title_groups':group_reports,
-            'warning':'This is a markup-based check; manually inspect Word inherited formatting, title hierarchy and real Xiumi rendering.'}
+            'density_warnings':density_warnings(cells,title_texts,spans),
+            'warning':'This is a markup-based check; density warnings are advisory, not failures. Preserve source emphasis; manually inspect inherited formatting, title hierarchy, unnecessary added bold and real Xiumi rendering.'}
     if args.out:Path(args.out).write_text(json.dumps(report,ensure_ascii=False,indent=2),'utf-8')
     print(json.dumps(report,ensure_ascii=False,indent=2))
     return 0 if report['ok'] else 1

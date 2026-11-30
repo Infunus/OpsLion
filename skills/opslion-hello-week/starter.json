@@ -61,10 +61,5 @@
     "enabled": true,
     "email": "weekly@example.com"
   },
-  "credits": {
-    "organization": "北京大学信息科学技术学院学生会",
-    "copy": "",
-    "layout": "",
-    "proofread": ""
-  }
+  "organization": "北京大学信息科学技术学院学生会"
 }

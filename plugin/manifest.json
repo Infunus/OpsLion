@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "运营狮",
-  "version": "0.9.0",
-  "description": "在同一插件中抓取与导入秀米原生排版、采集公众号正文与配图，并修复原文链接。",
+  "version": "1.1",
+  "description": "抓取与导入秀米原生排版、采集公众号正文与配图",
   "icons": {
     "16": "icon16.png",
     "32": "icon32.png",
@@ -36,10 +36,11 @@
     "default_title": "运营狮 · 秀米排版与公众号采集",
     "default_popup": "popup.html"
   },
-  "version_name": "0.9.0 · 秀米排版与公众号采集",
+  "version_name": "1.1",
   "background": {
     "service_worker": "background.js",
     "type": "module"
   },
-  "minimum_chrome_version": "116"
+  "minimum_chrome_version": "116",
+  "options_page": "diagnostics.html"
 }

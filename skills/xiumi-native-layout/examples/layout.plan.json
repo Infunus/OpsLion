@@ -1,6 +1,6 @@
 {
   "schema": "opslion-native-workplan/v1",
-  "title": "合成排版测试稿",
+  "title": "活动回顾丨同心同行精彩瞬间",
   "sequence": [
     {
       "id": "long-label",
@@ -36,5 +36,10 @@
         "t:[0,\"col1\",\"items\",0,\"txt1\"]:0": "另一栏目"
       }
     }
-  ]
+  ],
+  "article": {
+    "title": "活动回顾｜同心同行精彩瞬间",
+    "summary": "本次活动中，同学们积极参与交流，共同记录精彩时刻。",
+    "author": "大信科"
+  }
 }

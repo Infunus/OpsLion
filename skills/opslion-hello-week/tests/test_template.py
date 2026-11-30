@@ -123,14 +123,51 @@ def test_unique_uuids_and_slots():
             assert node[s['field']]==s['original']
 
 
-def test_no_private_original_phone():
-    s=(P/'hello-week.template.json').read_text(encoding='utf8')
-    assert not re.search(r'(?<!\d)1[3-9]\d{9}(?!\d)', s)
+def test_blank_template_contact_and_production_profile():
+    import html
+    native=DESIGN['seeds']['contact']['col1']['items'][0]['txt1']['text']
+    soup=BeautifulSoup(native,'html.parser')
+    ps=soup.find_all('p')
+    assert soup.find('strong',string='// 【联系我们】')
+    assert soup.find('strong',string='对于学生会组织建设和活动开展的意见和建议')
+    assert soup.find('strong',string='需要学生会帮助解决的权益诉求')
+    assert soup.find('strong',string='学生会公共邮箱：')
+    assert soup.find('strong',string='学生会负责人：')
+    lines=[p.get_text(strip=True) for p in ps]
+    idx=lines.index('学生会公共邮箱：')
+    assert lines[idx+1]=='weekly@example.com'
+    leader_idx=lines.index('学生会负责人：')
+    assert leader_idx>idx+1 and lines[leader_idx+1]==''
+    assert '测试负责人' not in native and '10000000000' not in native
+    assert '测试负责人' not in (P/'hello-week.template.json').read_text(encoding='utf8')
+    generic=output(EXAMPLE)
+    full=json.dumps(generic['nativeLayout']['blueprint']['modules'],ensure_ascii=False)
+    assert '学生会负责人：' in full and '测试负责人' not in full
+    profile={'leader_name':'测试负责人','leader_phone':'10000000000','leader_note':'电话，同微信'}
+    official=build(EXAMPLE,DESIGN,creator_profile=profile)[0]
+    full=json.dumps(official['nativeLayout']['blueprint']['modules'],ensure_ascii=False)
+    assert '测试负责人 10000000000（电话，同微信）' in full
+    assert '学生会公共邮箱：' in full
+    assert all(x not in full for x in ('文案丨','排版丨','校对丨'))
+    assert '北京大学信息科学技术学院学生会' in full
+
+
+def test_contact_override_and_footer_keep():
+    x=copy.deepcopy(EXAMPLE)
+    x['contact'].update({'leader_name':'本期负责人','leader_phone':'12345678901','leader_note':'电话'})
+    profile={'leader_name':'测试负责人','leader_phone':'10000000000','leader_note':'电话，同微信'}
+    r=build(x,DESIGN,creator_profile=profile)[0]
+    mods=r['nativeLayout']['blueprint']['modules']
+    full=json.dumps(mods,ensure_ascii=False)
+    assert '本期负责人 12345678901（电话）' in full
+    assert '测试负责人' not in full
+    assert '北京大学信息科学技术学院学生会' in full
+    assert mods[-1].get('img1',{}).get('type')=='image'
 
 
 def test_source_is_native():
     s=DESIGN['seeds']
-    for key in ['banner','code_intro','submission','section','news_panel','shows_panel','notice_panel','contact','credits','footer']:
+    for key in ['banner','code_intro','submission','section','news_panel','shows_panel','notice_panel','contact','organization','footer']:
         assert isinstance(s[key].get('_comp',{}).get('tplId'),str)
 
 def test_dynamic_prose_ends_without_full_stop():
@@ -189,7 +226,7 @@ def test_nopunctuation_does_not_touch_official_title_or_link():
     assert '官方题目。' in data
     assert '公众号原文标题。' in data
     assert '时间：12:00。' not in data
-    assert 'https://example.org/intro.a' in data  # collected links enabled by default
+    assert 'https://example.org/intro.a' in data  # source links enabled by default
 
 
 if __name__=='__main__':
