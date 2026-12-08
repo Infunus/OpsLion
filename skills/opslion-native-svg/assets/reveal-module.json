@@ -1,0 +1,216 @@
+{
+  "_comp": {
+    "$$tnEditingAttr": {
+      "hidden": false,
+      "locked": false,
+      "selected": false
+    },
+    "$$tnPresentAttr": {},
+    "constraint": {
+      "opMenu": {},
+      "pose": {
+        "resize": "h"
+      }
+    },
+    "pose": {
+      "height": null,
+      "position": "static",
+      "width": null
+    },
+    "style": {
+      "justifyContent": "center",
+      "marginBottom": "10px",
+      "marginLeft": "0",
+      "marginRight": "0",
+      "marginTop": "10px",
+      "textAlign": "center"
+    },
+    "tplId": "paper-cp:layout/flow-canvas"
+  },
+  "col1": {
+    "constraint": {
+      "_c": "tn-group-flow-canvas-for-svg-animation",
+      "childLayout": "static",
+      "flowCanvas": true,
+      "flowCanvasAspectRatio": {
+        "x": 900,
+        "y": 900
+      },
+      "frozen": true,
+      "supportSVGLayout": true
+    },
+    "items": [
+      {
+        "_comp": {
+          "$$tnEditingAttr": {
+            "hidden": false,
+            "locked": false,
+            "selected": false
+          },
+          "$$tnPresentAttr": {},
+          "constraint": {
+            "opMenu": {
+              "group-cell-merged": true
+            },
+            "pose": {
+              "resize": "h"
+            }
+          },
+          "pose": {
+            "height": "0",
+            "overflow": "visible",
+            "position": "static"
+          },
+          "style": {
+            "display": "flex",
+            "flexDirection": "row",
+            "flexWrap": "nowrap",
+            "justifyContent": "flex-start",
+            "textAlign": "justify"
+          },
+          "tplId": "paper-cp:layout/row1-r1c1"
+        },
+        "col1": {
+          "constraint": {
+            "childLayout": "static"
+          },
+          "items": [
+            {
+              "_comp": {
+                "$$tnEditingAttr": {
+                  "hidden": false,
+                  "locked": false,
+                  "selected": false
+                },
+                "$$tnPresentAttr": {},
+                "constraint": {
+                  "opMenu": {
+                    "crop-image-merged": true
+                  },
+                  "pose": {
+                    "resize": "h"
+                  }
+                },
+                "pose": {
+                  "height": null,
+                  "position": "static",
+                  "width": null
+                },
+                "style": {
+                  "lineHeight": "0",
+                  "textAlign": "center"
+                },
+                "tplId": "paper-cp:image/img-autowidth"
+              },
+              "img1": {
+                "clipPosition": null,
+                "src": "",
+                "style": {},
+                "type": "image"
+              }
+            }
+          ],
+          "style": {
+            "alignSelf": "flex-start",
+            "flex": "0 0 auto",
+            "verticalAlign": "top",
+            "width": "100.00%"
+          },
+          "type": "group"
+        }
+      },
+      {
+        "_comp": {
+          "$$tnEditingAttr": {
+            "hidden": false,
+            "locked": false,
+            "selected": false
+          },
+          "$$tnPresentAttr": {},
+          "constraint": {
+            "opMenu": {
+              "group-cell-merged": true
+            },
+            "pose": {
+              "resize": "h"
+            }
+          },
+          "pose": {
+            "height": "",
+            "overflow": "visible",
+            "position": "static"
+          },
+          "style": {},
+          "tplId": "paper-cp:layout/overlap"
+        },
+        "col1": {
+          "constraint": {
+            "childLayout": "static",
+            "orientation": "z-axis"
+          },
+          "items": [],
+          "style": {
+            "verticalAlign": "top",
+            "width": "100.00%"
+          },
+          "svgAnim": [
+            {
+              "animationItems": [
+                {
+                  "contractTo": 0,
+                  "delay": 0,
+                  "dur": 0.5,
+                  "repeat": false,
+                  "type": "Fade"
+                },
+                {
+                  "contractTo": 0,
+                  "delay": 0,
+                  "dur": 4,
+                  "repeat": false,
+                  "type": "Expand"
+                }
+              ],
+              "begin": "click",
+              "color": "rgb(254, 254, 254)",
+              "heightWidthRatio": {
+                "auto": true,
+                "height": 900,
+                "width": 900
+              },
+              "image": "",
+              "img": {
+                "pos": {
+                  "left": 50,
+                  "top": 50
+                },
+                "preserveAspectRatio": "xMidYMid slice"
+              },
+              "order": "sequence",
+              "text": {
+                "bold": 0,
+                "color": "#000000",
+                "content": "",
+                "pos": {
+                  "left": 50,
+                  "top": 50
+                },
+                "size": 18
+              },
+              "touchThrough": false,
+              "usageMode": "plug in"
+            }
+          ],
+          "type": "svg-layout"
+        }
+      }
+    ],
+    "style": {
+      "alignSelf": "flex-start",
+      "overflow": "hidden",
+      "verticalAlign": "top",
+      "width": "100%"
+    },
+    "type": "group"
+  }
+}

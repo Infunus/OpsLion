@@ -42,6 +42,7 @@ login-qr*.png
 weekly-template.json
 config/local.paths.json
 AGENTS.md
+!/AGENTS.md
 .codex/
 .idea/
 .vscode/

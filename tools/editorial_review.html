@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>匿名读图</title>
+<style>
+*{box-sizing:border-box}
+body{font:16px/1.55 system-ui,sans-serif;color:#222;margin:24px auto;padding:0 16px;max-width:1250px}
+h1,h2{line-height:1.25}section{border-top:1px solid #bbb;margin-top:32px}
+.options{display:flex;gap:16px;overflow-x:auto;align-items:flex-start;padding-bottom:12px}
+figure{margin:0;width:375px;flex:0 0 375px}
+img{display:block;width:375px;height:auto}figcaption{font-weight:bold;padding:6px 0}
+label{display:block;margin:12px 0 6px}textarea,select,input,button{font:inherit}
+textarea{display:block;width:100%;max-width:760px;min-height:64px;padding:6px}
+input{max-width:100%}button{padding:7px 16px}output{margin-left:8px}
+</style>
+<h1>匿名读图</h1>
+<p>请先独立读图，再按每篇的读者任务记录结果。可以只评一篇，完成后下载记录。</p>
+<form id="ballot">
+<!--CASES-->
+<button type="button" id="download">下载评阅记录</button><output id="status" aria-live="polite"></output>
+</form>
+<script>
+const edition = "__EDITION__";
+const form = document.getElementById("ballot");
+const status = document.getElementById("status");
+const sections = Array.from(form.querySelectorAll("[data-case]"));
+const storageKey = "opslion-reading-" + edition;
+function readAnswers() {
+  return sections.map(section => {
+    const answers = {};
+    for (const field of section.querySelectorAll("[name]")) {
+      if (field.value.trim()) answers[field.name] = field.value.trim();
+    }
+    return {case:Number(section.dataset.case), title:section.querySelector("h2").textContent, answers};
+  }).filter(entry => Object.keys(entry.answers).length);
+}
+try {
+  const draft = JSON.parse(localStorage.getItem(storageKey) || "[]");
+  for (const section of sections) {
+    const prior = draft.find(entry => String(entry.case) === section.dataset.case);
+    if (prior) for (const field of section.querySelectorAll("[name]")) field.value = prior.answers[field.name] || "";
+  }
+} catch {}
+form.addEventListener("input", () => {
+  try {localStorage.setItem(storageKey, JSON.stringify(readAnswers()));} catch {}
+});
+document.getElementById("download").addEventListener("click", () => {
+  const cases = readAnswers();
+  if (!cases.length) {status.textContent = "请先填写一项观察。";return;}
+  const result = {schema:"opslion-editorial-review/v1",edition,recordedAt:new Date().toISOString(),cases};
+  const url = URL.createObjectURL(new Blob([JSON.stringify(result,null,2)],{type:"application/json"}));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "OpsLion-匿名评阅-" + result.recordedAt.replace(/[:.]/g,"-") + ".json";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url),2000);
+  status.textContent = "已导出 " + cases.length + " 篇评阅记录。";
+});
+</script>
+</html>

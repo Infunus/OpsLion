@@ -65,20 +65,94 @@ export async function nativeBlueprintInPage(request = {}, action = "capture", pr
     const clone = (v) => JSON.parse(JSON.stringify(v));
     // 只保留结构化 JSON 抓取，不计算或要求任何哈希值。
     const parse = (html) => { const t = document.createElement("template"); t.innerHTML = html; return t; };
-    const textRuns = (html) => {
-      const holder = parse(html);
-      const root = holder.content;
-      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-      const out = []; while (walker.nextNode()) out.push(walker.currentNode);
-      return { holder, root, out };
-    };
+    // BEGIN shared native contract
+    /* Canonical browser contract. sync_runtime.py embeds this function in the MAIN-world adapter. */
+    function nativeContract() {
+      const limits = { modules: 500, sequence: 1000, slots: 15000, depth: 60, nodes: 100000 };
+      const images = ["src", "url", "uri", "imageUrl", "imageURL"];
+      function textRuns(markup) {
+        const holder = document.createElement("template");
+        holder.innerHTML = markup;
+        const root = holder.content;
+        const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+        const out = [];
+        while (walker.nextNode()) out.push(walker.currentNode);
+        return { holder, root, out };
+      }
+      function materialize(markup, edits) {
+        const { holder, root, out } = textRuns(markup);
+        for (const { slot, value } of edits) {
+          if (slot.empty && slot.run === 0 && slot.original === "" && !out.length) {
+            const target = root.querySelector("p,span,section,div") || root;
+            target.querySelector("br")?.remove();
+            target.append(document.createTextNode(value));
+          } else {
+            const node = out[slot.run];
+            if (!node || node.nodeValue !== slot.original) throw Error("文字片段与指定 run 原值不符 " + slot.id);
+            const fragment = document.createDocumentFragment();
+            value.replace(/\r\n?/g, "\n").split("\n").forEach((part, index) => {
+              if (index) fragment.append(document.createElement("br"));
+              fragment.append(document.createTextNode(part));
+            });
+            node.replaceWith(fragment);
+          }
+        }
+        return holder.innerHTML;
+      }
+      function rekey(roots, generate) {
+        const globalIds = new Map();
+        const localIds = roots.map(() => new Map());
+        function record(map, old, next) {
+          map.set(old, map.has(old) ? null : next);
+        }
+        function visit(obj, fn) {
+          if (!obj || typeof obj !== "object") return;
+          fn(obj);
+          for (const [key, child] of Object.entries(obj)) if (key !== "$$hashKey") visit(child, fn);
+        }
+        roots.forEach((root, index) => visit(root, obj => {
+          if (typeof obj._$uuid !== "string") return;
+          const old = obj._$uuid, next = generate(old);
+          record(globalIds, old, next);
+          record(localIds[index], old, next);
+          obj._$uuid = next;
+        }));
+        roots.forEach((root, index) => {
+          function target(old) {
+            const map = localIds[index].has(old) ? localIds[index] : globalIds;
+            if (!map.get(old)) throw Error("原生引用缺失或有歧义 " + old + "（实例 " + (index + 1) + "）");
+            return map.get(old);
+          }
+          const turn = /^(xiumish:\/\/turn\.opera\/cubes\/[\w.-]+\/pages\/uuid\/)([\w.-]+)/i;
+          const action = /^xiumish:\/\/action\.opera\/cubes\/[\w.-]+\/animation\/play$/i;
+          function link(item) {
+            if (typeof item === "string") return item.replace(turn, (_, prefix, id) => prefix + target(id));
+            if (item && typeof item.href === "string") {
+              if (action.test(item.href) && item.targets) {
+                item.targets = Object.fromEntries(Object.entries(item.targets).map(([id, value]) => [target(id), value]));
+              }
+              item.href = link(item.href);
+            }
+            return item;
+          }
+          visit(root, obj => {
+            if (typeof obj.refCompId === "string" && obj.refCompId) obj.refCompId = target(obj.refCompId);
+            if (obj.link) obj.link = Array.isArray(obj.link) ? obj.link.map(link) : link(obj.link);
+          });
+        });
+        return roots;
+      }
+      return { limits, images, textRuns, materialize, rekey };
+    }
+    // END shared native contract
+    const { textRuns, materialize, rekey, limits, images } = nativeContract();
     const safeValue = (s) => typeof s === "string" && !/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(s);
     const imageSource = (v) => typeof v === "string" && v.trim().length > 0;
     const scan = (mods) => {
       const slots = []; let nodes = 0;
       function walk(obj, path, depth) {
         if (!obj || typeof obj !== "object") return;
-        if (++nodes > 100000 || depth > 60) fail("组件嵌套层数或节点数超过安全限制");
+        if (++nodes > limits.nodes || depth > limits.depth) fail("组件嵌套层数或节点数超过安全限制");
         if (!Array.isArray(obj) && obj.type === "text" && typeof obj.text === "string") {
           const { out } = textRuns(obj.text);
           if (out.length === 0) slots.push({ id: `t:${JSON.stringify(path)}:0`, kind: "text", module: path[0], path, run: 0, original: "", empty: true });
@@ -89,7 +163,7 @@ export async function nativeBlueprintInPage(request = {}, action = "capture", pr
         if (!Array.isArray(obj) && obj.type === "image") {
           // Images use different native cell shapes. Prefer the cell's direct src field;
           // never guess an unrelated metadata URL inside a complicated component.
-          for (const field of ["src", "url", "uri", "imageUrl", "imageURL"]) {
+          for (const field of images) {
             if (typeof obj[field] === "string" && imageSource(obj[field])) {
               slots.push({ id: `i:${JSON.stringify([...path, field])}`, kind: "image", module: path[0], path, field, original: obj[field] });
               break;
@@ -103,7 +177,7 @@ export async function nativeBlueprintInPage(request = {}, action = "capture", pr
         }
       }
       mods.forEach((m, i) => walk(m, [i], 0));
-      if (slots.length > 15000) fail("文本和图片编辑位置过多，请缩小模板范围");
+      if (slots.length > limits.slots) fail("文本和图片编辑位置过多，请缩小模板范围");
       return slots;
     };
     const isBlankDraft = () => model.length <= 3 && model.every((m) => {
@@ -112,12 +186,42 @@ export async function nativeBlueprintInPage(request = {}, action = "capture", pr
         if (!o || typeof o !== "object" || !empty) return;
         if (o.type === "text" && typeof o.text === "string" && parse(o.text).content.textContent?.trim()) empty = false;
         if (o.type === "image" && (o.src || o.url || o.uri)) empty = false;
+        if (o.type === "svg-layout" || o.svgAnim?.length || o.constraint?.carouselAnimatedArgs) empty = false;
         if (["video", "audio", "music"].includes(o.type)) empty = false;
         for (const [k, v] of Object.entries(o)) if (k !== "$$hashKey" && k !== "_comp" && v && typeof v === "object") walk(v);
       };
       walk(m); return empty;
     });
 
+    if (action === "diagnose") {
+      const region = pageEl[0];
+      const origin = region.getBoundingClientRect();
+      const locations = new Map(), rows = [];
+      function mark(obj, el) {
+        if (!obj || !el?.getClientRects().length) return;
+        if (!locations.has(obj)) locations.set(obj, []);
+        locations.get(obj).push(el);
+      }
+      for (const el of region.querySelectorAll(".tn-comp-inst,.tn-comp,.tn-cell,.tn-cell-text,.tn-cell-image,.tn-comp-slot,[tn-uuid]")) {
+        const $el = $(el), ci = $el.compInst?.(), cell = $el.cellInst?.();
+        if (ci?.comp && ($el.hasClass("tn-comp-inst") || el.hasAttribute("tn-uuid"))) mark(ci.comp, el);
+        if (cell?.cell && !$el.hasClass("tn-comp-inst")) mark(cell.cell, el);
+      }
+      function map(obj, path) {
+        if (!obj || typeof obj !== "object") return;
+        if (obj._comp || typeof obj.type === "string") {
+          const els = locations.get(obj) || [];
+          const rects = els.map(el => {const r=el.getBoundingClientRect(); return {x:r.x-origin.x,y:r.y-origin.y,width:r.width,height:r.height};});
+          rows.push({path, uuid:obj._comp?._$uuid || null, type:obj.type || "component",
+            status:rects.length ? "mapped" : "unmapped", rects,
+            ...(obj.type === "text" ? {text:parse(obj.text || "").content.textContent} : {})});
+        }
+        for (const [k,v] of Object.entries(obj)) if (k !== "$$hashKey" && v && typeof v === "object") map(v,[...path,Array.isArray(obj)?Number(k):k]);
+      }
+      model.forEach((o,i)=>map(o,[i]));
+      const assets=[...region.querySelectorAll("img")].map(el=>({loaded:el.complete && el.naturalWidth>0, width:el.naturalWidth,height:el.naturalHeight}));
+      return {ok:true,paperId:initialPaper,articleWidth:origin.width,nodes:rows,resources:assets};
+    }
     // A brand-new unsaved editor already has a usable component model.
     // Import into that model directly; persist the finished article once after writing.
     if (!initialPaper && action === "capture") fail("请先将原模板保存在秀米，再抓取原生排版");
@@ -147,14 +251,14 @@ export async function nativeBlueprintInPage(request = {}, action = "capture", pr
     if (plan?.schema !== "opslion-native-layout-plan/v1") fail("需要原生布局生成方案");
     const b = plan.blueprint;
     if (b?.schema !== "opslion-native-blueprint/v1" || !b.source || !/^\d+$/.test(b.source.paperId || "")
-        || b.source.paperId === initialPaper || !Array.isArray(b.modules) || !b.modules.length || b.modules.length > 500
+        || b.source.paperId === initialPaper || !Array.isArray(b.modules) || !b.modules.length || b.modules.length > limits.modules
         || !b.pageStyle || typeof b.pageStyle !== "object" || Array.isArray(b.pageStyle)
-        || !Array.isArray(b.slots) || b.slots.length > 15000)
+        || !Array.isArray(b.slots) || b.slots.length > limits.slots)
       fail("来源模板格式有误，或当前打开的是原模板。请在新建的空白草稿中生成");
     // Import package size is not a safety signal; embedded images retain their original bytes.
-    if (!Array.isArray(plan.sequence) || !plan.sequence.length || plan.sequence.length > 1000) fail("方案模块数必须在 1–1000 之间");
+    if (!Array.isArray(plan.sequence) || !plan.sequence.length || plan.sequence.length > limits.sequence) fail("方案模块数必须在 1–1000 之间");
     const inspect = (v, d = 0, counter = { n: 0 }) => {
-      if (++counter.n > 100000 || d > 60) fail("导入模型嵌套过深或数据过大");
+      if (++counter.n > limits.nodes || d > limits.depth) fail("导入模型嵌套过深或数据过大");
       if (v && typeof v === "object") for (const [k, x] of Object.entries(v)) {
         if (forbidden(k)) fail("模板包含非法属性名称");
         if (typeof x === "string" && /^\s*(javascript|vbscript):/i.test(x)) fail("模板包含不安全的链接");
@@ -169,6 +273,13 @@ export async function nativeBlueprintInPage(request = {}, action = "capture", pr
           || !Number.isInteger(s.module) || s.module < 0 || s.module >= b.modules.length
           || !Array.isArray(s.path) || s.path[0] !== s.module) fail("模板的编辑位置有误");
       slots.set(s.id, s);
+    }
+    const actualSlots = new Map(scan(b.modules).map(slot => [slot.id, slot]));
+    for (const slot of slots.values()) {
+      const observed = actualSlots.get(slot.id);
+      if (!observed || observed.original !== slot.original || observed.kind !== slot.kind ||
+          observed.run !== slot.run || observed.field !== slot.field || !!observed.empty !== !!slot.empty ||
+          JSON.stringify(observed.path) !== JSON.stringify(slot.path)) fail("模板槽位与原生路径或原值不符 " + slot.id);
     }
     if (!isBlankDraft()) fail("目标草稿含有正文或现有组件，请打开一份空白图文再导入");
     const sourcePath = (obj, path) => {
@@ -188,19 +299,9 @@ export async function nativeBlueprintInPage(request = {}, action = "capture", pr
       if (!["https:", "http:"].includes(u.protocol) || u.username || u.password || /^(localhost|.*\.local|.*\.localhost|0\.0\.0\.0|\[|127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.)/i.test(u.hostname)) fail("不能加载非公开或内网图片");
       return u.href;
     };
-    const uuid = () => {
-      const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
-      const arr = crypto.getRandomValues(new Uint8Array(16));
-      return "comp-" + [...arr].map((v) => chars[v % chars.length]).join("");
-    };
-    const rekey = (root) => {
-      function walk(o) {
-        if (!o || typeof o !== "object") return;
-        // 组件可能在深层组合中嵌套；逐个重设 UUID，避免复制模块共用身份。
-        if (typeof o._$uuid === "string") o._$uuid = uuid();
-        for (const [k, v] of Object.entries(o)) if (k !== "$$hashKey") walk(v);
-      }
-      walk(root);
+    const uuid = old => {
+      const prefix = old.startsWith("page-") ? "page-" : "comp-";
+      return prefix + crypto.randomUUID().replaceAll("-", "").slice(0, 16);
     };
     progress('正在准备原生模块', 16, 0, plan.sequence.length);
     for (const entry of plan.sequence) {
@@ -226,45 +327,44 @@ export async function nativeBlueprintInPage(request = {}, action = "capture", pr
         }
       }
       for (const { cell, edits } of textStages.values()) {
-        const { holder, root, out } = textRuns(cell.text);
-        for (const { slot, value } of edits.sort((a, b) => b.slot.run - a.slot.run)) {
-          if (slot.empty && !out.length && slot.run === 0) {
-            const target = root.querySelector("p,span,section,div") || root;
-            target.querySelector("br")?.remove(); target.append(document.createTextNode(value));
-          } else {
-            const node = out[slot.run];
-            if (!node || node.nodeValue !== slot.original) fail("文字片段发生变化，无法保留行内样式");
-            const split = value.replace(/\r\n?/g, "\n").split("\n");
-            const frag = document.createDocumentFragment();
-            split.forEach((s, i) => { if (i) frag.append(document.createElement("br")); frag.append(document.createTextNode(s)); });
-            node.replaceWith(frag);
-          }
-          changed.text++;
-        }
-        cell.text = holder.innerHTML;
+        cell.text = materialize(cell.text, edits);
+        changed.text += edits.length;
       }
-      rekey(item); staged.push(item);
+      staged.push(item);
       progress('正在准备原生模块', 16 + 14 * staged.length / plan.sequence.length, staged.length, plan.sequence.length);
       if (progressToken && staged.length % 10 === 0) await new Promise(resolve => setTimeout(resolve, 0));
     }
+    rekey(staged, uuid);
     // Persist every embedded image in Xiumi storage before inserting native components.
     // Existing URLs remain untouched. Keep required uploads before article mutation.
     if (typeof manager.facility?.beforeInsertingComps !== "function") fail("当前秀米没有组件初始化接口，不能安全生成原生组件");
     const embeddedCells = new Map();
-    const walkEmbedded = (obj) => {
+    const collectImage = (obj, field, src, cssToken = null) => {
+      if (typeof src !== "string" || !/^data:/i.test(src)) return;
+      safeSrc(src);
+      if (!embeddedCells.has(src)) embeddedCells.set(src, []);
+      embeddedCells.get(src).push({ obj, field, cssToken });
+    };
+    const walkEmbedded = (obj, parentKey) => {
       if (!obj || typeof obj !== "object") return;
-      if (!Array.isArray(obj) && obj.type === "image") {
-        for (const field of ["src", "url", "uri", "imageUrl", "imageURL"]) {
-          const src = obj[field];
-          if (typeof src !== "string" || !/^data:/i.test(src)) continue;
-          safeSrc(src);
-          if (!embeddedCells.has(src)) embeddedCells.set(src, []);
-          embeddedCells.get(src).push({ obj, field });
+      if (!Array.isArray(obj) && ["image","crop-image"].includes(obj.type)) {
+        for (const field of images) collectImage(obj, field, obj[field]);
+      }
+      if (parentKey === "svgAnim" && !Array.isArray(obj)) {
+        collectImage(obj, "image", obj.image);
+      }
+      if (typeof obj.backgroundImage === "string") {
+        for (const match of obj.backgroundImage.matchAll(/url\(\s*(["']?)(data:image\/[\w+.-]+;base64,[\w+/=\s]+)\1\s*\)/gi)) {
+          collectImage(obj, "backgroundImage", match[2], match[0]);
         }
       }
-      for (const [key, val] of Object.entries(obj)) if (key !== "$$hashKey" && val && typeof val === "object") walkEmbedded(val);
+      for (const [key, val] of Object.entries(obj)) {
+        if (key !== "$$hashKey" && val && typeof val === "object") walkEmbedded(val, Array.isArray(obj) ? parentKey : key);
+      }
     };
     staged.forEach(walkEmbedded);
+    const incomingStyle = clone(b.pageStyle);
+    walkEmbedded(incomingStyle);
     const stillTarget = () => matchesImportJob() && paperId() === initialPaper && !dialog()
       && pages.getActivePage()?.find(".tn-page-inst").compInst()?.comp === pageInst.comp && isBlankDraft();
     // Upload each distinct source once, then replace every occurrence.
@@ -291,7 +391,9 @@ export async function nativeBlueprintInPage(request = {}, action = "capture", pr
           if (typeof imageHandler?.runtimeImageURI === "function") converted = imageHandler.runtimeImageURI(raw) || raw;
           if (!/^(https?:)?\/\//i.test(converted)) throw new Error("秀米未返回可持久化的 HTTP(S) 图片地址");
           const url = safeSrc(converted);
-          for (const {obj, field} of cells) obj[field] = url;
+          for (const {obj, field, cssToken} of cells) {
+            obj[field] = cssToken ? obj[field].replace(cssToken, () => 'url("' + url + '")') : url;
+          }
           progress('图片已上传', 32 + 43 * index / uploadQueue.length, index, uploadQueue.length);
         } catch (error) {
           // Never log raw embedded image data or credential-bearing URLs.
@@ -309,7 +411,7 @@ export async function nativeBlueprintInPage(request = {}, action = "capture", pr
     manager.facility.beforeInsertingComps(staged, "static", rootGroup.hostCompInst);
     if (paperId() !== initialPaper) fail("目标稿件已切换，请重新导入");
     const previous = [...model], previousStyle = clone(pageStyle);
-    const styleNext = clone(b.pageStyle);
+    const styleNext = incomingStyle;
     for (const key of Object.keys(pageStyle)) if (!own(styleNext, key)) styleNext[key] = undefined;
     const rootScope = injector.get("$rootScope");
     const perform = () => {

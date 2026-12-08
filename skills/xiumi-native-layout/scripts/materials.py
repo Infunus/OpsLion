@@ -172,7 +172,11 @@ class Ingest:
                 try:aid=self.add_asset(members[target],target,fid)
                 except LayoutError as e:self.issue(fid,'unsupported_image',str(e));continue
                 alt=next((x.get('descr') or x.get('title') for x in el.findall('.//wp:docPr',NS) if x.get('descr') or x.get('title')),'')
-                self.block(fid,'image',assetId=aid,alt=alt,paragraph=pno)
+                block=self.block(fid,'image',assetId=aid,alt=alt,paragraph=pno)
+                rect=el.find('.//a:srcRect',NS)
+                if rect is not None:
+                    crop={k:int(rect.get(k,'0')) for k in ('l','t','r','b')}
+                    if any(crop.values()):block['crop']=crop
         def paragraph(p,context=None):
             count[0]+=1;pno=count[0];sid=val(p,'w:pPr/w:pStyle')
             level=styles.get(sid,{}).get('level')

@@ -1,3 +1,7 @@
+# 模板工作计划
+
+本期有适用的整稿模板时，按[已有模板组稿](template-layout.md)开始。以下是原生计划的字段与命令。
+
 # 新版工作计划与原生布局修补
 
 `native_packet.py` 使用轻量的 `opslion-native-workplan/v1` **中间工作计划**；该计划只在 AI 本地工作，**最终输出仍是插件直接导入的标准 `xiumi-bridge/v4` 文件**。用户不需看到或修改中间工作计划。
@@ -84,7 +88,7 @@ Word `materials.json` 已含文字 runs 的 `bold` 标记。正文默认不新�
 
 ### 图片来源与替换
 
-生成期间 `W/materials.json` 的素材含真实 `src` Base64；计划中使用素材 ID 即可。已有有效 HTTPS 素材地址直接复用。不修改 `blueprint.slots[*].original`，它始终描述来源原始值。无论大小均允许在包中内嵌原图；支持大小分流的插件负责小图直插、大图自动上传图库后回填 URL。Skill 不预上传、不伪造图库地址、不根据 Base64 长度拒绝图片；具体阈值由插件控制。参见 `materials.md` 的实际实现边界和保存核验。
+生成期间 `W/materials.json` 的素材含真实 `src` Base64；计划中使用素材 ID 即可。已有有效 HTTPS 素材地址直接复用。不修改 `blueprint.slots[*].original`，它始终描述来源原始值。无论大小均允许在包中内嵌原图；配套插件处理全部命中的内嵌图、去重上传并回填 URL。Skill 不预上传、不伪造图库地址、不根据 Base64 长度拒绝图片。参见 `materials.md` 的实际实现边界和保存核验。
 
 ### 原始包已是 AI 成稿
 

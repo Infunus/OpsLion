@@ -177,14 +177,28 @@ def markdown(result):
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--source',required=True)
-    p.add_argument('--packet',required=True)
+    p.add_argument('--source',required=False)
+    p.add_argument('--packet',required=False)
     p.add_argument('--out')
     p.add_argument('--changes',help='JSON ledger with changes:[{before,after,kind,location,reason,reviewed}]')
     p.add_argument('--markdown-report')
     p.add_argument('--template',help='Original native template, used to verify fixed tail image')
     p.add_argument('--content-module',type=int,default=3,help='Source native module (default 3, -1 for all)')
+    p.add_argument('--project',help='审核当前冻结的原生工作区及来源绑定')
     a=p.parse_args()
+    if a.project:
+        from opslion_native.project import Project
+        from opslion_native.model import at
+        snap=Project(a.project).snapshot()
+        report=snap.check()
+        meta=snap.meta()
+        report['changes']=meta['changes']
+        report['boundNodes']=[{'node':key,'path':n['path'],'origin':n['origin'],'role':n.get('role'),
+                               'source':n['binding']['source']} for key,n in meta['nodes'].items() if n.get('binding')]
+        if a.out:Path(a.out).write_text(json.dumps(report,ensure_ascii=False,indent=2),'utf-8')
+        print(json.dumps(report,ensure_ascii=False));return 0 if report['ok'] else 1
+    if not a.source or not a.packet:p.error('请提供 --project 或 --source 和 --packet')
+
     src,photos,tables=source_units(Path(a.source))
     pkt=json.loads(Path(a.packet).read_text('utf-8'))
     tgt,img_edits=target_units(pkt,None if a.content_module<0 else a.content_module)
@@ -232,4 +246,6 @@ def main():
     print(json.dumps(result,ensure_ascii=False,indent=2))
     return 0 if ok else 1
 
-if __name__=='__main__':sys.exit(main())
+if __name__=='__main__':
+    if hasattr(sys.stdout,'reconfigure'):sys.stdout.reconfigure(encoding='utf-8')
+    sys.exit(main())

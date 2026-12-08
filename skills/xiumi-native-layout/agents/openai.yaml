@@ -1,9 +1,6 @@
 interface:
-  display_name: "秀米原生模板排版"
-  short_description: "原生组件作为素材库，按原稿内容编排，保真排版并审稿，输出 v4 一键导入包"
-  default_prompt: "使用 $xiumi-native-layout，按用户提供的真实模板与完整文案生成原生 .xiumi.json，默认保留原文。用户明确要求去 AI 味时，先读取 references/reduce-ai-style/SKILL.md，适度改稿并记录，再按改后文案排版。按主 Skill 完成事实、图文、加粗、原生表格与版式审核"
+  display_name: "秀米原生排版"
+  short_description: "已有整稿模板时沿用原版式，只有素材库时自由组稿，按本期文案核对输出"
+  default_prompt: "使用 $xiumi-native-layout 制作可编辑的秀米稿；优先沿用本期适用的完整模板，默认静态排版。"
 policy:
   allow_implicit_invocation: true
-
-
-# 大信科图文元数据：本期文案标题规范为「栏目丨标题」，作者固定大信科，摘要依据本期内容写一句简短的话，原文链接默认空。

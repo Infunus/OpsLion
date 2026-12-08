@@ -1,3 +1,4 @@
+import { limits } from "./native-limits.js";
 /** Portable Xiumi v5 native layout format. Pure functions; safe to use in Node tests. */
 export const BLUEPRINT_SCHEMA = "opslion-native-blueprint/v1";
 export const BLUEPRINT_PLAN_SCHEMA = "opslion-native-layout-plan/v1";
@@ -5,15 +6,22 @@ export const BLUEPRINT_PLAN_SCHEMA = "opslion-native-layout-plan/v1";
 export function validateBlueprint(input) {
   const b = input?.blueprint?.schema === BLUEPRINT_SCHEMA ? input.blueprint : input;
   if (!b || b.schema !== BLUEPRINT_SCHEMA || !b.source || !/^\d+$/.test(b.source.paperId || "")
-      || !Array.isArray(b.modules) || !b.modules.length || b.modules.length > 500
+      || !Array.isArray(b.modules) || !b.modules.length || b.modules.length > limits.modules
       || !b.pageStyle || typeof b.pageStyle !== "object" || Array.isArray(b.pageStyle)
-      || !Array.isArray(b.slots) || b.slots.length > 15000)
+      || !Array.isArray(b.slots) || b.slots.length > limits.slots)
     throw new Error("需要包含完整组件树的秀米抓取包（opslion-native-blueprint/v1）");
   const ids = new Set();
   for (const s of b.slots) {
     if (!s || !["text", "image"].includes(s.kind) || typeof s.id !== "string" || ids.has(s.id)
         || !Number.isInteger(s.module) || s.module < 0 || s.module >= b.modules.length
         || !Array.isArray(s.path) || s.path[0] !== s.module) throw new Error("原生模板包含重复或无效的编辑位置");
+    let cell=b.modules;
+    for(const key of s.path) {
+      if (["__proto__","prototype","constructor"].includes(key) || !cell || !Object.hasOwn(cell,key)) throw new Error("原生片段路径失效");
+      cell=cell[key];
+    }
+    const id = s.kind === "image" ? "i:"+JSON.stringify([...s.path,s.field]) : "t:"+JSON.stringify(s.path)+":"+s.run;
+    if(s.id!==id || cell?.type!==s.kind || (s.kind==="image" && cell[s.field]!==s.original)) throw new Error("原生槽位与路径或原值不符");
     ids.add(s.id);
     if (s.kind === "text" && (!Number.isInteger(s.run) || s.run < 0 || typeof s.original !== "string")) throw new Error("文本片段的定位信息有误");
     if (s.kind === "image" && (typeof s.original !== "string" || typeof s.field !== "string")) throw new Error("图片资源的定位信息有误");
@@ -31,7 +39,7 @@ export function initialSequence(input) {
 export function validateLayoutPlan(input) {
   if (!input || input.schema !== BLUEPRINT_PLAN_SCHEMA) throw new Error("原生布局方案格式无效");
   const b = validateBlueprint(input.blueprint);
-  if (!Array.isArray(input.sequence) || !input.sequence.length || input.sequence.length > 1000)
+  if (!Array.isArray(input.sequence) || !input.sequence.length || input.sequence.length > limits.sequence)
     throw new Error("布局生成方案应包含 1–1000 个模块");
   const idSet = new Set();
   const slots = new Map(b.slots.map((s) => [s.id, s]));

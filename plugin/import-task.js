@@ -1,6 +1,6 @@
 import { callBlueprint } from './blueprint-client.js';
 import { asNativePlan } from './bridge-import.js';
-import { normalizeArticleMetadata, writeArticleMetadataInPage } from './article-metadata.js';
+import { articleMetadataForImport, writeArticleMetadataInPage } from './article-metadata.js';
 import { saveNewArticleInPage } from './save-new-article.js';
 import { PAYLOAD_KEY } from './import-state.js';
 import { logger } from './diagnostics.js';
@@ -25,8 +25,7 @@ async function run() {
   const selected = saved.selected;
   const plan = asNativePlan({ schema: 'xiumi-bridge/v4', mode: 'native-layout', nativeLayout: selected.packet });
   if (!plan) throw new Error('请选择原生排版导入包（.xiumi.json）');
-  const article = { ...normalizeArticleMetadata(selected.article), author: '大信科' };
-  if (!Object.hasOwn(article, 'sourceUrl')) article.sourceUrl = '';
+  const article = articleMetadataForImport(selected.article);
   void diag.info('import.started', { components: plan.sequence.length });
   // Pin all injections to this document and this editor model, including the final
   // metadata/save steps. A refresh or a switch to another draft must end this task.

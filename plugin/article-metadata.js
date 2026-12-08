@@ -15,6 +15,7 @@ export function normalizeArticleMetadata(input) {
   for (const field of fields) {
     if (!Object.hasOwn(input, field)) continue;
     const value = input[field];
+    if (field === 'author' && value === null) continue;
     if (typeof value !== 'string') throw new Error(`图文基本信息 ${field} 必须是文字`);
     const cleaned = value.trim();
     if (!cleaned && field !== 'sourceUrl') continue;  // Explicit sourceUrl:'' clears the link.
@@ -28,6 +29,10 @@ export function normalizeArticleMetadata(input) {
     result[field] = field === 'title' ? normalizePublicationTitle(cleaned) : cleaned;
   }
   return Object.keys(result).length ? result : null;
+}
+
+export function articleMetadataForImport(input) {
+  return { sourceUrl: '', ...normalizeArticleMetadata(input) };
 }
 
 /** Executed in Xiumi MAIN world by chrome.scripting.executeScript. Must be self-contained. */
@@ -59,10 +64,10 @@ export function writeArticleMetadataInPage(article, importJob) {
   try {
     if (location.hostname !== 'xiumi.us' || !/^#\/paper\//.test(location.hash))
       throw new Error('请先打开秀米图文编辑器');
+    const ng = window.angular;
+    const injector = ng?.element(document.body).injector() || ng?.element(document.documentElement).injector();
     if (importJob) {
       const target = window.__opslionImportTarget_v1;
-      const ng = window.angular;
-      const injector = ng?.element(document.body).injector() || ng?.element(document.documentElement).injector();
       const comp = injector?.get('tnScrolledPageManager').getActivePage()?.find('.tn-page-inst').compInst()?.comp;
       if (target?.id !== importJob || target.href !== location.href || target.comp !== comp)
         throw new Error('目标稿件已切换，请检查稿件后重试');
@@ -99,18 +104,27 @@ export function writeArticleMetadataInPage(article, importJob) {
       else el.value = value;
       el.dispatchEvent(new Event('input',{bubbles:true}));
       el.dispatchEvent(new Event('change',{bubbles:true}));
-      const angular = window.angular;
       try {
-        const wrapped = angular?.element?.(el);
+        const wrapped = ng?.element?.(el);
         const ngModel = wrapped?.controller?.('ngModel');
-        if (ngModel && ngModel.$viewValue !== value) {
+        if (ngModel && (ngModel.$viewValue !== value || key === 'author')) {
+          const commit = () => {
+            if (ngModel.$viewValue !== value) ngModel.$setViewValue(value);
+            // The author input debounces its model by 150 ms, even after change.
+            if (key === 'author') ngModel.$commitViewValue();
+          };
           const scope = wrapped.scope?.() || wrapped.isolateScope?.();
-          if (scope && !scope.$root?.$$phase) scope.$apply(() => ngModel.$setViewValue(value));
-          else ngModel.$setViewValue(value);
+          if (scope && !scope.$root?.$$phase) scope.$apply(commit);
+          else commit();
         }
+        if (key === 'author') el.dispatchEvent(new FocusEvent('blur'));
       } catch (error) { throw new Error(`${key} 数据模型更新失败：${error.message || error}`); }
       if (el.value !== value) throw new Error(`秀米未接受 ${key} 的新值`);
       filled.push(key);
+    }
+    if (filled.includes('author')) {
+      const draft = injector?.get('tower').require('showDataManager').data();
+      if (draft?.wx_author !== article.author) throw new Error('秀米稿件中的作者与导入值不一致，请检查作者栏');
     }
     return {ok:true,filled};
   } catch (error) {return {ok:false,message:error instanceof Error ? error.message : String(error)};}

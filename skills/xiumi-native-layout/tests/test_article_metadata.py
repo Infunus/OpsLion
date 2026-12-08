@@ -21,7 +21,7 @@ class ArticleMetadataTests(unittest.TestCase):
         q=build(p,self.plan(article={'title':'活动预告丨同心同行','summary':'同学们参与交流，共同记录活动精彩瞬间。','author':'其他作者'}))
         self.assertEqual(q['article']['author'],'大信科')
         self.assertEqual(q['article']['sourceUrl'],'')
-        self.assertEqual(q['article']['summary'],'同学们参与交流，共同记录活动精彩瞬间。')
+        self.assertEqual(q['article']['summary'],'同学们参与交流，共同记录活动精彩瞬间')
 
     def test_title_uses_specific_vertical_character(self):
         p=fixture()

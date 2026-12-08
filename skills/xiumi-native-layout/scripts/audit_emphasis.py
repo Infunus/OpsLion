@@ -132,11 +132,29 @@ def density_warnings(cells, titles=(), source_spans=()):
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--source',required=True,help='Word .docx source')
-    p.add_argument('--packet',required=True,help='Native .xiumi.json output')
+    p.add_argument('--source',required=False,help='Word .docx source')
+    p.add_argument('--packet',required=False,help='Native .xiumi.json output')
     p.add_argument('--title-groups',help='JSON of AI-identified groups of same-role heading titles')
     p.add_argument('--out')
+    p.add_argument('--project',help='审核当前冻结的原生工作区及来源绑定')
     args=p.parse_args()
+    if args.project:
+        from opslion_native.project import Project
+        from opslion_native.model import at
+        snap=Project(args.project).snapshot()
+        report=snap.check()
+        meta=snap.meta()
+        from opslion_native.validation import chars
+        roots=snap.native()['roots']
+        report['emphasis']=[{'node':key,'path':n['path'],'role':n.get('role'),
+                             'runs':[c for c,m in chars(at(roots,n['path']).get('text','')) if m.get('bold')]}
+                            for key,n in meta['nodes'].items() if n.get('binding',{}).get('kind')=='text']
+        report['boundNodes']=[{'node':key,'path':n['path'],'origin':n['origin'],'role':n.get('role'),
+                               'source':n['binding']['source']} for key,n in meta['nodes'].items() if n.get('binding')]
+        if args.out:Path(args.out).write_text(json.dumps(report,ensure_ascii=False,indent=2),'utf-8')
+        print(json.dumps(report,ensure_ascii=False));return 0 if report['ok'] else 1
+    if not args.source or not args.packet:p.error('请提供 --project 或 --source 和 --packet')
+
     spans=source_emphasis(args.source)
     blob,alltext,cells=output_emphasis(json.loads(Path(args.packet).read_text('utf-8')),include_cells=True)
     joined='|'.join(normalize(x) for x in blob)

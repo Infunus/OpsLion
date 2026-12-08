@@ -129,6 +129,17 @@ $('file').addEventListener('change', async (event) => {
   await loadFile(event.target.files?.[0]);
   event.target.value = '';
 });
+$('inspectNative').addEventListener('click', async () => {
+  if (busy) return;
+  setBusy(true);
+  try {
+    const tab = await currentTab();
+    const report = await callBlueprint(tab.id, {}, 'diagnose');
+    exportJson(report, '秀米节点诊断.json');
+    status('captureStatus', '已下载当前编辑器中的节点位置和图片加载情况', 'ok');
+  } catch (error) { status('captureStatus', error.message, 'error'); }
+  finally { setBusy(false); }
+});
 $('capture').addEventListener('click', async () => {
   if (busy) return;
   setBusy(true);

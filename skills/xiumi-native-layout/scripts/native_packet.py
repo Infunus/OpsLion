@@ -17,6 +17,8 @@ import sys
 import uuid
 from urllib.parse import urlparse
 from collections import Counter, defaultdict
+from opslion_native.packet import check_template_svg, compat, verify_slots, slots_for
+from opslion_native.project import brand_profile
 
 V4 = 'xiumi-bridge/v4'
 PLAN = 'opslion-native-layout-plan/v1'
@@ -103,6 +105,7 @@ def validate_article_metadata(candidate, strict_title=False):
     require(set(candidate).issubset(allowed),'article 包含未知字段')
     result={}
     for key,value in candidate.items():
+        if key=='author' and value is None:continue
         require(isinstance(value,str),f'article.{key} 应为字符串')
         value=value.strip()
         if not value and key!='sourceUrl':continue
@@ -157,12 +160,13 @@ def validate(obj,full_images=False):
         if s['kind']=='text':
             require(isinstance(s.get('run'),int) and s['run']>=0 and isinstance(s.get('original'),str),'文字槽位信息错误')
             require(cell.get('type')=='text' and isinstance(cell.get('text'),str),'文字槽位没有指向文字组件')
-            if s['original']:
-                require(s['original'] in unescape(cell['text']),'原生文字槽位与模板不符')
+
         else:
             require(isinstance(s.get('field'),str) and s['field'] in ['src','url','uri','imageUrl','imageURL'] and
                     cell.get('type')=='image' and cell.get(s['field'])==s.get('original'),'图片槽位与模板不符')
         slot_map[s['id']]=s
+    try: verify_slots(b)
+    except ValueError as error: raise PacketError(str(error)) from error
     names=set();counts=Counter()
     for e in seq:
         require(isinstance(e,dict) and isinstance(e.get('id'),str) and e['id'] and e['id'] not in names,'稿件模块 ID 无效或重复')
@@ -461,7 +465,6 @@ def make_variant(b,source,patches,formats=None,richtext=None,nativetables=None):
     """Create native component+slots variant so style changes affect one repeated instance only."""
     modules=b['modules'];source_module=modules[source]
     newidx=len(modules)
-    require(newidx<500,'原生模板衍生模块超过插件上限 500')
     variant=copy.deepcopy(source_module)
     for p in patches:
         require(isinstance(p,dict) and set(p)=={'path','expected','value'},'stylePatches 每项需要 path、expected、value')
@@ -479,37 +482,23 @@ def make_variant(b,source,patches,formats=None,richtext=None,nativetables=None):
     if formats: apply_text_formatting(variant, formats)
     changed=apply_rich_text(variant,richtext or [])
     modules.append(variant)
+    # Legacy callers address variant slots by index. Derive their paths and run numbers
+    # with the same compiler used by the free-editing document.
     renamed={}
-    for s in list(b['slots']):
-        if s['module']!=source:continue
-        # Existing table slots must be rebuilt because rows and paths may change.
-        if any(tuple(s['path'][1:1+len(tp)])==tp for tp in table_paths):continue
-        if s['kind']=='text' and tuple(s['path'][1:]) in changed:continue
-        ss=copy.deepcopy(s);ss['module']=newidx;ss['path'][0]=newidx;ss['id']=slot_name(ss)
-        b['slots'].append(ss);renamed[s['id']]=ss['id']
-    for path in changed:
-        cell=bypath(variant,list(path));parser=RichTextNodes();parser.feed(cell['text'])
-        for i,value in enumerate(parser.nodes):
-            if not value.strip():continue
-            slot={'kind':'text','module':newidx,'path':[newidx,*path],
-                  'run':i,'original':value}
-            slot['id']=slot_name(slot);b['slots'].append(slot)
-    for table_path in table_paths:
-        node=bypath(variant,list(table_path))
-        for rel,cell in walk_native(node):
-            path=[newidx,*table_path,*rel]
-            if isinstance(cell,dict) and cell.get('type')=='text' and isinstance(cell.get('text'),str):
-                parser=RichTextNodes();parser.feed(cell['text'])
-                for i,value in enumerate(parser.nodes):
-                    if not value.strip():continue
-                    slot={'kind':'text','module':newidx,'path':path,'run':i,'original':value}
-                    slot['id']=slot_name(slot);b['slots'].append(slot)
-            elif isinstance(cell,dict) and cell.get('type')=='image' and isinstance(cell.get('src'),str):
-                slot={'kind':'image','module':newidx,'path':path,'field':'src','original':cell['src']}
-                slot['id']=slot_name(slot);b['slots'].append(slot)
+    original={slot['id']:slot for slot in b['slots'] if slot['module']==source}
+    for slot in slots_for([variant]):
+        path=slot['path'][1:]
+        old={**slot,'path':[source,*path],'module':source}
+        old_id=slot_name(old)
+        slot['path']=[newidx,*path]
+        slot['module']=newidx
+        slot['id']=slot_name(slot)
+        b['slots'].append(slot)
+        if old_id in original and original[old_id]['original']==slot['original']:
+            renamed[old_id]=slot['id']
     return newidx,renamed
 
-def build(template,plan,materials=None):
+def build(template,plan,materials=None,*,preserve_wire=True,brand="daxinke",allow_svg=None):
     validate(template)
     require(isinstance(plan,dict) and plan.get('schema')==WORKPLAN,'工作计划需要 opslion-native-workplan/v1')
     require(isinstance(plan.get('sequence'),list) and plan['sequence'],'计划 sequence 不应为空')
@@ -555,7 +544,13 @@ def build(template,plan,materials=None):
     # source metadata. A newly composed article is deliberately different.
     same_metadata_request = plan.get('article') in (None,{}) and (not plan.get('title') or plan['title']==template.get('title'))
     is_identity = same_metadata_request and new['nativeLayout']==template['nativeLayout']
-    if not is_identity:
+    if not is_identity and plan.get('purpose') == 'revision':
+        # This plan continues a captured article. Preserve any header fields outside the requested edit.
+        if plan.get('article'):
+            updated={**new.get('article',{}),**plan['article']}
+            new['article']=validate_article_metadata(updated)
+            if new['article'].get('title'):new['title']=new['article']['title']
+    elif not is_identity:
         candidate=plan.get('article') or {}
         candidate=dict(candidate)
         # A changed workplan title is a fallback only when it already has the
@@ -564,19 +559,27 @@ def build(template,plan,materials=None):
         if not candidate.get('title') and tentative and tentative!=str(template.get('title') or '').strip():
             if re.search(r'[丨｜|┃│∣¦︱]',tentative):candidate['title']=tentative
         # Mandatory newsroom defaults for newly composed articles.
-        candidate['author']='大信科'
+        profile=brand_profile(brand)
+        if profile.get('author'): candidate['author']=profile['author']
+        if profile.get('summaryNoFullStop') and isinstance(candidate.get('summary'),str):
+            candidate['summary']=candidate['summary'].rstrip().rstrip('。.').rstrip()
         candidate.setdefault('sourceUrl','')
-        article=validate_article_metadata(candidate,strict_title=bool(candidate.get('title')))
+        article=validate_article_metadata(candidate,strict_title=bool(profile.get('titleSeparator') and candidate.get('title')))
         new.pop('article',None)
         if article:new['article']=article
         if article.get('title'):new['title']=article['title']
-    if 'createdAt' in new: new.pop('createdAt',None)
-    validate(new,full_images=True)
-    return new
+    if not is_identity:
+        new.pop('createdAt',None)
+    else:
+        new=copy.deepcopy(template)
+    check_template_svg(template['nativeLayout'],new['nativeLayout'],[e['source'] for e in plan['sequence']],allow_svg)
+    result=compat(new,preserve_wire=preserve_wire or is_identity)
+    validate(result,full_images=True)
+    return result
 
 def draft_plan(packet):
-    return {'schema':WORKPLAN,'title':packet.get('title','秀米成稿'),
-            'article':{}, # New article: author and link are generated by build(), never inherited
+    return {'schema':WORKPLAN,'title':packet.get('title','秀米成稿'),'purpose':'revision',
+            'article':{}, # Only explicit header edits apply to a captured article revision.
             'sequence':[{'id':e['id'],'source':e['source'],'edits':copy.deepcopy(e['edits'])} for e in packet['nativeLayout']['sequence']]}
 
 def ancestor_styles(module,path):
@@ -640,6 +643,11 @@ def audit(packet):
                         'hint':'原短文改成长段，优先复用正文型模块或改外层容器高度，不通过缩小字号解决。'})
             elif sid in entry['edits']:
                 changed_count['images']+=1
+    for row in risks:
+        sid=row.get('slot')
+        slot=next((s for s in b['slots'] if s['id']==sid),None)
+        if slot:
+            row.update(sourceModule=slot['module'],nativePath=slot['path'],ancestors=[slot['path'][:i] for i in range(1,len(slot['path']))])
     return {'schema':'opslion-native-audit/v1','staticReviewOnly':True,'renderedInXiumi':False,
         'outputModules':len(packet['nativeLayout']['sequence']),'sourceModules':len(b['modules']),
         'textChanges':changed_count['texts'],'imageChanges':changed_count['images'],
@@ -676,7 +684,7 @@ def cmd_prepare(args):
 
 def cmd_build(args):
     template=load(args.template);plan=load(args.plan);materials=load(args.materials) if args.materials else None
-    p=build(template,plan,materials)
+    p=build(template,plan,materials,brand=args.brand,allow_svg=args.allow_svg)
     save(args.out,p)
     report=audit(p)
     if args.audit_out: save(args.audit_out,report)
@@ -693,6 +701,11 @@ def main():
     a=sub.add_parser('validate',help='核验 v4 包结构、编辑引用与图片');argin(a);a.add_argument('--images',action='store_true')
     a=sub.add_parser('build',help='根据工作计划生成 v4 原生成稿');a.add_argument('--template',required=True)
     a.add_argument('--plan',required=True);a.add_argument('--materials');a.add_argument('--out',required=True);a.add_argument('--audit-out')
+    a.add_argument('--brand', default='daxinke', help='新稿品牌配置；无品牌用 none')
+    svg=a.add_mutually_exclusive_group()
+    svg.add_argument('--allow-svg',dest='allow_svg',action='store_true',help='按用户明确要求使用 SVG')
+    svg.add_argument('--no-svg',dest='allow_svg',action='store_false',help='连同模板继承素材一起排除 SVG')
+    a.set_defaults(allow_svg=None)
     a=sub.add_parser('audit',help='发现固定宽高、flex 约束、长文、旧文字残留等潜在问题');argin(a);a.add_argument('--out')
     args=parser.parse_args()
     try:
