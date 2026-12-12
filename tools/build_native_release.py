@@ -65,6 +65,8 @@ def zip_tree(source, target, prefix="", filtered=False):
                 rel = file.relative_to(source)
                 if (
                     not file.is_file()
+                    or (filtered and rel.as_posix() in {"AGENTS.md", "从这里开始.md"})
+                    or (filtered and rel.parts[:2] == ("skills", "opslion-native-svg"))
                     or "__pycache__" in rel.parts
                     or file.name in (".workspace.lock", ".DS_Store")
                     or file.suffix in (".pyc", ".pyo")
@@ -113,9 +115,6 @@ def main():
         copy_tree(lib, dist / "material-library")
     copy_tree(SKILL, dist / "skills/xiumi-native-layout")
     copy_column_skill(ROOT / "skills/opslion-hello-week", dist / "skills/opslion-hello-week")
-    svg = ROOT / "skills/opslion-native-svg"
-    if svg.is_dir():
-        copy_tree(svg, dist / "skills/opslion-native-svg")
     copy_tree(ROOT / "plugin", dist / "plugin")
     copy_tree(ROOT / "tests", dist / "tests")
     dest = dist / "tools"
@@ -142,10 +141,6 @@ def main():
             if f.resolve() != (dist / "material-library" / f.name).resolve():
                 copy_file(f, dist / "material-library" / f.name)
     copy_file(ROOT / "LICENSE", dist / "LICENSE")
-    copy_file(ROOT / "AGENTS.md", dist / "AGENTS.md")
-    guide = ROOT / "docs/native-workflow.md"
-    if guide.is_file():
-        copy_file(guide, dist / "从这里开始.md")
     checks = dist / "验收"
     checks.mkdir(exist_ok=True)
     version = skill_version(SKILL)
@@ -154,14 +149,6 @@ def main():
         zip_tree(lib, out / "OpsLion素材库.zip"),
         zip_tree(SKILL, ROOT / f"skills/Xiumi_Native_Layout_Skill_v{version}.zip", "xiumi-native-layout/"),
     ]
-    if svg.is_dir():
-        packs.append(
-            zip_tree(
-                svg,
-                ROOT / f"skills/OpsLion_Native_SVG_Skill_v{skill_version(svg)}.zip",
-                "opslion-native-svg/",
-            )
-        )
     print(json.dumps(packs, ensure_ascii=False, indent=2))
     print(
         json.dumps(

@@ -1,13 +1,13 @@
 """Effective instances in, complete v4 projection out."""
 
-from collections import Counter, defaultdict
+from collections import defaultdict
 from copy import deepcopy
 import json
 from pathlib import Path
 import re
 from uuid import uuid4
 
-from .resources import svg_inventory, uses_svg
+from .resources import uses_svg
 
 from .model import Document, at, digest, field, read, walk
 from .text import materialize_many, scan_many
@@ -136,34 +136,24 @@ def from_packet(packet, *, origin="capture"):
             origin={"material": origin, "occurrence": i + 1, "scope": uuid4().hex, "path": [entry["source"]]},
         )
         doc.append(ref)
-    inherited = svg_inventory([doc.page_style, doc.roots])
-    if inherited:
-        doc.constraints["templateSvg"] = dict(inherited)
+    doc.constraints["allowSvg"] = uses_svg([doc.page_style, doc.roots])
     return doc
 
 
-def check_template_svg(original, output, sources, allow_svg=None):
-    """A reused template instance may carry its own graphics; changed graphics require opt-in."""
-    if allow_svg is True or not uses_svg(output):
+def layout_uses_svg(layout):
+    """Inspect the rendered sequence after applying each instance's text and image edits."""
+    if uses_svg(layout["blueprint"]["pageStyle"]):
+        return True
+    return uses_svg(effective(layout, layout["sequence"]))
+
+
+def check_template_svg(original, output, allow_svg=None):
+    if allow_svg is True or not layout_uses_svg(output):
         return
-    expected_page = svg_inventory(original["blueprint"]["pageStyle"]) if allow_svg is None else {}
-    if svg_inventory(output["blueprint"]["pageStyle"]) - Counter(expected_page):
-        raise ValueError("页面样式含新增 SVG；使用模板原样式或按用户要求启用 SVG")
-    templates = {}
-    for source, final in zip(sources, effective(output, output["sequence"])):
-        used = svg_inventory(final)
-        if not used:
-            continue
-        if allow_svg is False:
-            raise ValueError("本稿要求完全无 SVG，所选模块含 SVG")
-        if source not in templates:
-            known = svg_inventory(original["blueprint"]["modules"][source])
-            appearances = [e for e in original["sequence"] if e["source"] == source and e["edits"]]
-            for node in effective(original, appearances):
-                known |= svg_inventory(node)
-            templates[source] = known
-        if used - templates[source]:
-            raise ValueError("模板部件含新增或修改的 SVG；只有用户明确需要 SVG 时才启用")
+    if allow_svg is False:
+        raise ValueError("本稿要求完全无 SVG，页面或所选模块含 SVG")
+    if not layout_uses_svg(original):
+        raise ValueError("静态模板新增 SVG 需要 --allow-svg")
 
 
 def project_ids(roots, nodes):

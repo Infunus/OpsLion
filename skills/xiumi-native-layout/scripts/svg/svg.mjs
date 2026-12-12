@@ -46,7 +46,7 @@ async function reveal(plan, spec, folder) {
   const position = spec.after === undefined ? sequence.length : sequence.findIndex(e => e.id === spec.after) + 1;
   check(position > 0 || spec.after === undefined, '找不到 after 对应的正文模块');
   const [width, height] = spec.size;
-  const module = await readJson(new URL('../assets/reveal-module.json', import.meta.url));
+  const module = await readJson(new URL('../../assets/reveal-module.json', import.meta.url));
   const [body, overlay] = module.col1.items;
   module.col1.constraint.flowCanvasAspectRatio = { x: width, y: height };
   const layer = overlay.col1.svgAnim[0];

@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { svgCatalog, applySvgChanges } from '../skills/opslion-native-svg/scripts/native-svg.mjs';
+import { svgCatalog, applySvgChanges } from '../skills/xiumi-native-layout/scripts/svg/native-svg.mjs';
 import { validateLayoutPlan } from '../plugin/blueprint-core.js';
 
 const original = 'https://img.xiumi.us/cover.png';
@@ -100,7 +100,7 @@ test('invalid typed inputs, stale values and repeated edits are rejected atomica
 });
 test('the skill and extension use the same layout validation', async () => {
   const read = async path => (await readFile(new URL(path, import.meta.url), 'utf8')).replaceAll('\r\n', '\n');
-  assert.equal(await read('../plugin/blueprint-core.js'), await read('../skills/opslion-native-svg/scripts/blueprint-core.mjs'));
+  assert.equal(await read('../plugin/blueprint-core.js'), await read('../skills/xiumi-native-layout/scripts/svg/blueprint-core.mjs'));
 });
 test('the skill can insert a new native reveal between two ordinary modules', async t => {
   const dir = await mkdtemp(join(tmpdir(), 'opslion-reveal-test-'));
@@ -111,7 +111,7 @@ test('the skill can insert a new native reveal between two ordinary modules', as
   p.sequence = ['first','last'].map(id => ({ id, source: 0, edits: {} }));
   const packet = { schema: 'xiumi-bridge/v4', mode: 'native-layout', title: '原稿', article: { summary: '摘要' }, nativeLayout: p };
   const spec = { cover: original, panels: [replacement, original], size: [640, 360], after: 'first', fade: 1.25 };
-  const args = [fileURLToPath(new URL('../skills/opslion-native-svg/scripts/svg.mjs', import.meta.url)),
+  const args = [fileURLToPath(new URL('../skills/xiumi-native-layout/scripts/svg/svg.mjs', import.meta.url)),
     'reveal', join(dir,'in.json'), join(dir,'spec.json'), join(dir,'out.json')];
   await writeFile(args[2], JSON.stringify(packet));
   await writeFile(args[3], JSON.stringify(spec));

@@ -5,7 +5,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from native_packet import build, draft_plan
+from native_packet import build, catalog, draft_plan
 from opslion_native import Document, Project, from_packet
 from opslion_native.packet import slots_for
 from opslion_native.project import write
@@ -46,9 +46,6 @@ class TemplateDefaults(unittest.TestCase):
         self.assertTrue(doc.freeze().check()["ok"])
         with doc.edit_native(doc.at([0]), "测试改变已有装饰") as tx:
             tx.native()["decoration"]["opaque"]["version"] = 5
-        with self.assertRaisesRegex(ValueError, "SVG"):
-            doc.freeze().export()
-        doc.constraints["allowSvg"] = True
         self.assertTrue(doc.freeze().export()["nativeLayout"]["sequence"])
         fresh = Document()
         fresh.append(
@@ -77,8 +74,7 @@ class TemplateDefaults(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "SVG"):
             build(p, plan, allow_svg=False)
         plan["sequence"][-1]["edits"][image_slot] = "https://img.example.org/new.svg"
-        with self.assertRaisesRegex(ValueError, "SVG"):
-            build(p, plan)
+        self.assertEqual(build(p, plan)["nativeLayout"]["sequence"], plan["sequence"])
         self.assertEqual(build(p, plan, allow_svg=True)["nativeLayout"]["sequence"], plan["sequence"])
 
     def test_filling_regular_slots_inside_captured_svg_keeps_template_effect(self):
@@ -97,8 +93,42 @@ class TemplateDefaults(unittest.TestCase):
         }
         self.assertEqual(build(p, plan)["nativeLayout"]["blueprint"], bp)
         plan["sequence"][0]["edits"][slots["image"]] = "https://example.org/new.svg"
+        self.assertEqual(build(p, plan)["nativeLayout"]["sequence"], plan["sequence"])
+
+    def test_unused_svg_in_blueprint_does_not_enable_the_workplan(self):
+        p = fixture()
+        layout = p["nativeLayout"]
+        bp = layout["blueprint"]
+        bp["modules"].append({"_comp": {"tplId": "unused"}, "type": "svg-layout"})
+        self.assertFalse(catalog(p)["usesSvg"])
+        plan = draft_plan(p)
+        image = next(slot for slot in bp["slots"] if slot["kind"] == "image")
+        plan["sequence"][1]["edits"][image["id"]] = "https://example.org/new.svg"
         with self.assertRaisesRegex(ValueError, "SVG"):
             build(p, plan)
+        self.assertEqual(build(p, plan, allow_svg=True)["nativeLayout"]["sequence"], plan["sequence"])
+        layout["sequence"][1]["edits"][image["id"]] = "https://example.org/existing.svg"
+        self.assertTrue(catalog(p)["usesSvg"])
+        self.assertEqual(build(p, plan)["nativeLayout"]["sequence"], plan["sequence"])
+
+    def test_project_template_enables_animation_edits_and_respects_static_override(self):
+        with TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            p = fixture()
+            p["nativeLayout"]["blueprint"]["modules"][0]["effect"] = {"svgAnim": [{"dur": 1}]}
+            template = root / "template.json"
+            write(template, p)
+            script = root / "layout.py"
+            script.write_text(
+                "def build(d,lib,p):\n with d.edit_native(d.at([0]), '调整时长') as tx:"
+                "\n  tx.native()['effect']['svgAnim'][0]['dur']=2",
+                encoding="utf8",
+            )
+            project = Project.init(root / "auto", baseline=template)
+            self.assertEqual(project.run(script).native()["roots"][0]["effect"]["svgAnim"][0]["dur"], 2)
+            static = Project.init(root / "static", baseline=template, allow_svg=False)
+            with self.assertRaisesRegex(ValueError, "SVG"):
+                static.run(script)
 
     def test_no_svg_checks_active_instances_while_retaining_unused_catalog(self):
         p = fixture()

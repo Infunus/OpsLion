@@ -38,7 +38,7 @@ else:
 
 
 # The SVG tool validates the same wire protocol when used on its own.
-svg = root / "skills/opslion-native-svg/scripts"
+svg = root / "skills/xiumi-native-layout/scripts/svg"
 if svg.is_dir():
     for name, src in (
         ("blueprint-core.mjs", root / "plugin/blueprint-core.js"),

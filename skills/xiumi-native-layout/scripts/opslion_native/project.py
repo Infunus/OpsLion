@@ -12,7 +12,7 @@ from tempfile import NamedTemporaryFile, TemporaryDirectory
 from .model import Document, Snapshot, at, encode, read, walk
 from .packet import Library, from_packet
 from .text import template_format
-from .resources import svg_inventory, unapproved_svg
+from .resources import uses_svg, unapproved_svg
 
 BRANDS = Path(__file__).with_name("brands")
 
@@ -172,7 +172,7 @@ class Project:
                 brand = "none" if baseline else "daxinke"
             config = {
                 "schema": "opslion-project/v1",
-                "generator": "3.0.1",
+                "generator": "3.1.0",
                 "library": os.path.relpath(Path(library).resolve(), root) if library else None,
                 "brand": brand_profile(brand),
                 "source": "source.json",
@@ -244,17 +244,13 @@ class Project:
             if doc.brand.get("author"):
                 doc.article.setdefault("author", doc.brand["author"])
         library = Library(self.root / self.config["library"]) if self.config["library"] else None
-        # A captured template may carry opaque graphics. Editing the surrounding article does not opt in.
         svg_mode = self.config.get("allowSvg")
-        inherited = {}
-        if self.config.get("baseline") and svg_mode is not False:
+        svg_enabled = svg_mode is True
+        if svg_mode is None and self.config.get("baseline"):
             baseline = self.snapshot(self.config["baseline"]).native()
-            inherited = dict(svg_inventory([baseline["roots"], baseline["pageStyle"]]))
-        doc.constraints["allowSvg"] = svg_mode is True
-        if inherited:
-            doc.constraints["templateSvg"] = deepcopy(inherited)
-        else:
-            doc.constraints.pop("templateSvg", None)
+            svg_enabled = uses_svg([baseline["roots"], baseline["pageStyle"]])
+        doc.constraints["allowSvg"] = svg_enabled
+        doc.constraints.pop("templateSvg", None)  # Older snapshots stored inherited graphic fingerprints.
         doc.preserve_template_style = bool(self.config.get("preserveStructure"))
         script = Path(script).resolve() if script else self.root / self.config["script"]
         source_before = encode(source_values(doc.source))
@@ -262,20 +258,23 @@ class Project:
         program["patch" if patch else "build"](doc, library, self)
         if encode(source_values(doc.source)) != source_before:
             raise ValueError("原稿事实或资源被组稿代码改写，请通过来源范围与改字记录处理")
-        if (
-            doc.constraints.get("allowSvg") is True
-            and svg_mode is not True
-            or doc.constraints.get("templateSvg", {}) != inherited
-        ):
-            raise ValueError("组稿脚本改变了 SVG 授权；按用户的明确要求在工作区启用")
+        if doc.constraints.get("allowSvg") is not svg_enabled or doc.constraints.get("templateSvg"):
+            raise ValueError("组稿脚本改变了工作区的 SVG 设置")
         result = doc.freeze()
         if unapproved_svg(result.native(), doc.constraints):
-            raise ValueError("默认静态排版，发现新增或修改的 SVG；只有用户明确需要时才启用")
+            raise ValueError("当前工作区使用静态排版，成稿含 SVG")
         if self.config.get("preserveStructure"):
 
             def structure(snap):
                 tree = snap.native()
                 for _, obj in walk(tree["roots"]):
+                    if svg_enabled:
+                        for key in ("svgAnim", "carouselAnimatedArgs"):
+                            if key in obj:
+                                obj[key] = None
+                        frame = obj.get("inCarouselLayout")
+                        if isinstance(frame, dict) and "animatedArgs" in frame:
+                            frame["animatedArgs"] = None
                     if obj.get("type") == "text":
                         obj["text"] = template_format(obj.get("text", ""))
                     if obj.get("type") == "image":

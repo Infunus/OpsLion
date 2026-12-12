@@ -1,6 +1,0 @@
-interface:
-  display_name: "运营狮 · 秀米原生 SVG"
-  short_description: "制作可导回秀米的点击展开、图集和触发动画，编辑真实原生组件参数"
-  default_prompt: "使用 $opslion-native-svg 在这份秀米排版包里用 SVG 制作点击展开效果。"
-policy:
-  allow_implicit_invocation: false

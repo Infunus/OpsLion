@@ -17,7 +17,7 @@ import sys
 import uuid
 from urllib.parse import urlparse
 from collections import Counter, defaultdict
-from opslion_native.packet import check_template_svg, compat, verify_slots, slots_for
+from opslion_native.packet import check_template_svg, compat, layout_uses_svg, verify_slots, slots_for
 from opslion_native.project import brand_profile
 
 V4 = 'xiumi-bridge/v4'
@@ -216,7 +216,7 @@ def catalog(packet):
         res.append({'index':i,'tplId':module.get('_comp',{}).get('tplId',''),'slotCount':len(slotlist),
                     'slots':slotlist})
     return {'schema':'opslion-native-catalog/v1','title':packet.get('title',''),
-        'source':b['source'],'modules':res,'pageStyle':b['pageStyle'],
+        'source':b['source'],'modules':res,'pageStyle':b['pageStyle'],'usesSvg':layout_uses_svg(packet['nativeLayout']),
         'sequence':[{'id':e['id'],'source':e['source'],'textEdits':sum(k.startswith('t:') for k in e['edits']),
                      'imageEdits':sum(k.startswith('i:') for k in e['edits'])} for e in packet['nativeLayout']['sequence']]}
 
@@ -572,7 +572,7 @@ def build(template,plan,materials=None,*,preserve_wire=True,brand="daxinke",allo
         new.pop('createdAt',None)
     else:
         new=copy.deepcopy(template)
-    check_template_svg(template['nativeLayout'],new['nativeLayout'],[e['source'] for e in plan['sequence']],allow_svg)
+    check_template_svg(template['nativeLayout'],new['nativeLayout'],allow_svg)
     result=compat(new,preserve_wire=preserve_wire or is_identity)
     validate(result,full_images=True)
     return result

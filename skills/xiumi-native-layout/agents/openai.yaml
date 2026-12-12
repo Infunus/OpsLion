@@ -1,6 +1,6 @@
 interface:
   display_name: "秀米原生排版"
   short_description: "已有整稿模板时沿用原版式，只有素材库时自由组稿，按本期文案核对输出"
-  default_prompt: "使用 $xiumi-native-layout 制作可编辑的秀米稿；优先沿用本期适用的完整模板，默认静态排版。"
+  default_prompt: "使用 $xiumi-native-layout 制作可编辑的秀米稿；优先沿用本期适用的完整模板，默认静态，用户要求或所给模板含 SVG 时使用内置 SVG 功能。"
 policy:
   allow_implicit_invocation: true

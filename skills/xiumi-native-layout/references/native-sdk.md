@@ -38,4 +38,4 @@ doc.style(card, "comp.style", marginBottom="12px")
 `check --draft` 可边排边查；正式校验另读当前预览与 `review.json`。审稿记录例见 [阅读与视觉复核](layout-audit.md)。完整演示脚本在 [联合辅导](../examples/joint-layout.py) 和 [自习室通知](../examples/separate-layout.py)。旧组稿单和 workplan 的参数仍见 [workplan](workplan.md)。
 
 
-已有合用整稿时优先走[模板流程](template-layout.md)。SDK 的 init 指定 --baseline 时默认沿用原图文信息并保护结构和排版样式；用户明确要重排基线时可传 --reflow。新建项目默认静态；基线自带的 SVG 可原样传递。仅在用户明确要求创作或修改 SVG 时传 --allow-svg；用户要求连模板自带 SVG 也排除时传 --no-svg。局部修订可在 patch 传一个或多个 --node 节点ID，工作区会比较范围外的内容，越界修改会在写入前被拒绝。
+已有合用整稿时优先走[模板流程](template-layout.md)。SDK 的 init 指定 --baseline 时默认沿用原图文信息并保护结构和排版样式；用户明确要重排基线时可传 --reflow。新建项目默认静态。用户提供的基线含 SVG 时自动启用，可按[内置 SVG 指南](svg.md)处理图层和动画。无 SVG 基线时，用户要求 SVG 可传 --allow-svg；用户要求连模板自带 SVG 也排除时传 --no-svg。局部修订可在 patch 传一个或多个 --node 节点ID，工作区会比较范围外的内容，越界修改会在写入前被拒绝。

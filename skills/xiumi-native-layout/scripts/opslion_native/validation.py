@@ -245,7 +245,7 @@ def check(snapshot):
     from .resources import unapproved_svg
 
     if unapproved_svg(native, meta.get("constraints", {})):
-        issue("svg", "发现新增或修改的 SVG；默认使用静态部件，只有用户明确需要 SVG 时才启用")
+        issue("svg", "静态排版中出现了 SVG，请核对模板和本次组稿的 SVG 设置")
     repeats = Counter(
         (z["origin"].get("material"), tuple(z["origin"].get("path", [])))
         for z in nodes.values()

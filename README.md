@@ -8,10 +8,10 @@
 | --- | --- |
 | `plugin/` | 运营狮插件 1.6，支持抓取与导入秀米原生稿件、批量读取图文模板和公众号采集 |
 | [素材库工具](material-library/README.md) | 按栏目发现素材，使用原生 SDK 编辑整块或内部部件 |
-| [秀米原生排版 Skill v3.0.1](skills/Xiumi_Native_Layout_Skill_v3.0.1.zip) | 用素材库或已有秀米模板排版，支持原生表格、高清图片和图文信息 |
-| `skills/OpsLion_Hello_Week_Skill_v4.0.4.zip` | Hello Week 采编、模板与排版生成器 |
-| [秀米原生 SVG Skill](skills/OpsLion_Native_SVG_Skill_v1.0.1.zip) | 仅按用户明确的 SVG 需求新增点击展开，调整动画、图片、热区和图集 |
-| `skills/xiumi-native-layout/`、`skills/opslion-hello-week/`、`skills/opslion-native-svg/` | 各 Skill 的源文件 |
+| [秀米原生排版 Skill v3.1.0](skills/Xiumi_Native_Layout_Skill_v3.1.0.zip) | 用素材库或已有秀米模板排版，支持原生表格、高清图片、图文信息和按需启用的 SVG |
+| [Hello Week Skill v4.0.5](skills/OpsLion_Hello_Week_Skill_v4.0.5.zip) | Hello Week 采编、模板与排版生成器 |
+| [公众号校对 Skill](skills/official-account-proofreading.zip) | 校对推送文案和发布信息 |
+| `skills/xiumi-native-layout/`、`skills/opslion-hello-week/`、`skills/official-account-proofreading/` | 各 Skill 的源文件 |
 
 ## 安装与更新
 
@@ -47,8 +47,6 @@
 `archive_complete` 表示本次目录内的正文、链接和图片是否齐全；`collection_coverage_confirmed` 表示微信读书目录是否覆盖所选范围
 
 ## 使用 Skill
-
-从[原生排版完整流程](docs/native-workflow.md)进入新版工作区，查看可重组的原生部件、动态预览和两个实测示例。
 
 将 Skill ZIP 交给支持文件和代码执行的 AI，或把源目录安装到所用工具的 Skill 目录，再提供文案、模板和配图
 
@@ -131,7 +129,6 @@ README 除后记以外全是 AI 写的，不过前面的部分我删了不少 GP
 
 <p align="right">26.11.30</p>
 
-加入了 SVG 功能，并指挥 codex 爬取了我们的推文和秀米模板建立了素材库。所以从理论上讲，现在是可以在没有可借鉴模板的情况下完成排版的，但是由于模型的审美问题，让 AI 完全自助排版似乎还不太可能；而且由于检索素材库肯定是个大工程，我怀疑网页端究竟有没有能力完成自助排版的任务。但总之我暂时不想考虑这个问题了，不如等待模型审美能力进步。至于编辑 SVG 的能力，由于懒所以我还没有做测试，但是我认为这应该不是一个困难的事情，我还是信任 AI 的能力的
+加入了 SVG 功能，并指挥 codex 爬取了我们的推文和秀米模板建立了素材库。所以从理论上讲，现在是可以在没有可借鉴模板的情况下完成排版的，但是由于模型的审美问题，让 AI 完全自主排版似乎还不太可能；而且由于检索素材库肯定是个大工程，我怀疑网页端究竟有没有能力完成自主排版的任务。但总之我暂时不想考虑这个问题了，不如等待模型审美能力进步。至于编辑 SVG 的能力，由于懒所以我还没有做测试，但是我认为这应该不是一个困难的事情，我还是信任 AI 的能力的
 
 <p align="right">26.12.8</p>
-
